@@ -33,7 +33,17 @@ const mapReady = new Promise((resolve) => map.once('style.load', () => {
 const pin = (cls) => Object.assign(document.createElement('div'), { className: cls });
 const startEl = pin('pin-start');
 const startMarker = new maplibregl.Marker({ element: startEl, draggable: true });
-const cursor = new maplibregl.Marker({ element: pin('pin-cursor') });
+// Curseur du profil : une lame plantée sur le tracé, d'autant plus haute qu'on est haut.
+const cursorEl = pin('pin-cursor'), cursorTag = document.createElement('span');
+cursorEl.append(cursorTag, document.createElement('i'));
+const cursor = new maplibregl.Marker({ element: cursorEl, anchor: 'bottom', offset: [0, 5] });
+function moveCursor(p) {
+  if (!p) return cursor.remove();
+  cursorTag.textContent = `${fmtInt(p.ele)} m`;
+  cursorEl.style.setProperty('--h', `${Math.round(16 + 52 * p.high)}px`);
+  cursorEl.classList.toggle('climb', p.climb);
+  cursor.setLngLat([p.lon, p.lat]).addTo(map);
+}
 const meMarker = new maplibregl.Marker({ element: pin('pin-me') });
 let flags = [];
 
@@ -337,7 +347,7 @@ async function showRoute(i) {
 }
 const frameRoute = (t) => { const r = currentRoute(); layout(); if (r) map.fitBounds(boundsOf(r), { padding: padding(34), duration: t, maxZoom: 16.5 }); };
 
-initResults({ colors: { ...T, rule: '#E6E6E9' }, onShow: showRoute, onHover: (p) => { if (p) cursor.setLngLat([p[1], p[0]]).addTo(map); else cursor.remove(); } });
+initResults({ colors: { ...T, rule: '#E6E6E9' }, onShow: showRoute, onHover: moveCursor });
 onSheetSettle(() => { if (getState() === 'result') frameRoute(ms(450)); });
 
 function backToSetup(message = '') {

@@ -306,8 +306,8 @@ export class Scene {
     gl.uniform4f(u.u_rect, r.x, r.y, r.sw, r.sh); gl.uniform2f(u.u_size, r.w, r.h);
     gl.uniform1f(u.u_radius, this.radius); gl.uniform1f(u.u_reveal, g.reveal.at(now)); gl.uniform1f(u.u_alpha, alpha);
     // Équidistance adaptée au relief de la zone et au zoom.
-    const base = [2, 5, 10, 20, 50, 100].find((s) => r.range / s <= 22) || 200;
-    gl.uniform1f(u.u_step, v.ppm / v.dpr < 0.055 ? base * 2 : base);
+    const base = [2, 3, 4, 5, 10, 20, 25, 50, 100].find((s) => r.range / s <= 45) || 200;
+    gl.uniform1f(u.u_step, v.ppm / v.dpr < 0.03 ? base * 2 : base);
     gl.uniform1f(u.u_ppm, v.ppm); gl.uniform1f(u.u_dpr, v.dpr); gl.uniform1f(u.u_range, Math.max(r.range, 40)); gl.uniform3fv(u.u_ink, this.c.ink);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     gl.bindVertexArray(null);

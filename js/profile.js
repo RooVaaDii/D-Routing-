@@ -2,8 +2,8 @@
 // là où ça monte vraiment. Curseur synchronisé avec la carte ; le dessin complet est gardé en
 // mémoire : suivre le doigt ne redessine que le curseur.
 
-const PAD = { l: 0, r: 0, t: 26, b: 20 };
-const SLAB = 7, GAP = 2;   // largeur visée d'une lame et interstice (px)
+const PAD = { l: 0, r: 0, t: 38, b: 20 };
+const SLAB = 2.5, GAP = 1.5;   // largeur visée d'une lame et interstice (px)
 export const CLIMB = 0.04; // pente à partir de laquelle une lame est orange
 
 /** Pente lissée (fenêtre ±75 m) en chaque point du tracé. */
@@ -58,6 +58,17 @@ export class Profile {
     }
     this.base = base;
     for (const s of this.slabs) this._slab(x, s, 1);
+    // Altitude des sommets marquants (trois au plus, bien séparés).
+    const height = (s) => base - Math.min(...s.top.map((p) => p[1])), peaks = [];
+    for (const s of [...this.slabs].sort((a, b) => height(b) - height(a))) {
+      if (peaks.length === 3 || height(s) < (base - PAD.t) * 0.45) break;
+      if (peaks.every((p) => Math.abs(p.x0 - s.x0) > 64)) peaks.push(s);
+    }
+    x.font = '700 11px Archivo, system-ui, sans-serif'; x.fillStyle = c.ink;
+    for (const s of peaks) {
+      const mid = (s.x0 + s.x1) / 2, e = Math.max(...s.top.map((p) => lo + (1 - (p[1] - PAD.t) / (base - PAD.t)) * (hi - lo)));
+      x.fillText(`${Math.round(e)} m`, Math.min(Math.max(mid, 16), w - 16), base - height(s) - 5);
+    }
   }
 
   /** Une lame, à la part k de sa hauteur. */
@@ -98,13 +109,14 @@ export class Profile {
     }
     x.scale(dpr, dpr);
     const px = this.X(r.dist[at]), py = this.Y(r.ele[at]);
+    // Ce qui reste à courir s'estompe ; une barre franche marque l'endroit.
+    x.globalAlpha = 0.72; x.fillStyle = c.bg; x.fillRect(px, 20, w - px, h - PAD.b - 20); x.globalAlpha = 1;
     x.fillStyle = c.bg; x.fillRect(px - 3.5, 20, 7, h - PAD.b - 20);
-    x.fillStyle = c.ink; x.fillRect(px - 1, 20, 2, h - PAD.b - 20);
-    x.fillStyle = c.bg; x.fillRect(px - 6, py - 6, 12, 12); x.fillStyle = c.ink; x.fillRect(px - 4, py - 4, 8, 8);
+    x.fillStyle = this.g[at] >= CLIMB ? c.accent : c.ink; x.fillRect(px - 1.5, 20, 3, h - PAD.b - 20); x.fillRect(px - 5, py - 1.5, 10, 3);
     const label = `${(r.dist[at] / 1000).toFixed(1).replace('.', ',')} km   ${Math.round(r.ele[at])} m   ${(this.g[at] * 100).toFixed(0)} %`;
     x.font = '600 12px Archivo, system-ui, sans-serif'; x.textAlign = 'left';
     const tw = x.measureText(label).width + 16, lx = Math.min(Math.max(px - tw / 2, 0), w - tw);
-    x.fillStyle = c.ink; x.fillRect(lx, 0, tw, 20);
+    x.fillStyle = c.ink; x.beginPath(); x.moveTo(lx + 6, 0); x.lineTo(lx + tw, 0); x.lineTo(lx + tw, 20); x.lineTo(lx, 20); x.lineTo(lx, 9); x.fill();
     x.fillStyle = c.bg; x.fillText(label, lx + 8, 14.5);
   }
 

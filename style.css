@@ -196,7 +196,7 @@ h2 { font-size: 18px; font-weight: 800; font-stretch: 112%; letter-spacing: -.01
 .hero b { font-size: 25px; } .hero p:first-child b { font-size: 50px; letter-spacing: -.03em; }
 .hero.long p:first-child b { font-size: 40px; }
 .hero span { font-size: 14px; font-weight: 600; color: var(--sub); }
-#profile { width: 100%; height: 138px; display: block; margin-top: 8px; cursor: crosshair; touch-action: pan-y; }
+#profile { width: 100%; height: 160px; display: block; margin-top: 8px; cursor: crosshair; touch-action: pan-y; }
 .goal-note { font-size: 14px; margin-top: 12px; padding: 11px 13px; background: var(--soft); }
 .climbs { margin-top: 12px; font-size: 14.5px; font-variant-numeric: tabular-nums; }
 .climbs li { display: grid; grid-template-columns: 34px 1fr auto; gap: 8px; padding: 8px 0; box-shadow: 0 1px 0 var(--rule); }
@@ -221,7 +221,11 @@ h2 { font-size: 18px; font-weight: 800; font-stretch: 112%; letter-spacing: -.01
 .searching .pin-start::after { animation: ring 2s infinite cubic-bezier(.2,.5,.4,1); }
 @keyframes drop { from { box-shadow: 0 0 0 26px rgba(17,18,20,0); border-width: 0; } 40% { box-shadow: 0 0 0 12px rgba(17,18,20,.14); } }
 @keyframes ring { 0% { transform: scale(1); opacity: .5; } 80%, 100% { transform: scale(4.4); opacity: 0; } }
-.pin-cursor { width: 16px; height: 16px; background: #fff; border: 4px solid var(--ink); box-shadow: 0 1px 6px rgba(17,18,20,.4); pointer-events: none; }
+.pin-cursor { --c: var(--ink); display: flex; flex-direction: column; align-items: center; pointer-events: none; z-index: 3; filter: drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 1px #fff); }
+.pin-cursor.climb { --c: var(--accent); }
+.pin-cursor span { background: var(--c); color: #fff; font: 800 13px/1 var(--font); font-stretch: 112%; font-variant-numeric: tabular-nums; padding: 6px 8px 5px 10px; white-space: nowrap; clip-path: polygon(7px 0, 100% 0, 100% 100%, 0 100%, 0 10px); }
+.pin-cursor i { position: relative; width: 5px; height: var(--h, 30px); background: var(--c); }
+.pin-cursor i::after { content: ""; position: absolute; left: 50%; bottom: 0; width: 13px; height: 9px; transform: translateX(-50%); background: var(--c); clip-path: polygon(50% 100%, 0 0, 100% 0); }
 .pin-me { width: 18px; height: 18px; border-radius: 50%; background: #2F6BFF; border: 3px solid #fff; box-shadow: 0 0 0 7px rgba(47,107,255,.18); pointer-events: none; }
 .flag { pointer-events: none; }
 .flag span { display: block; font: 700 12px/1 var(--font); background: var(--ink); color: #fff; padding: 5px 7px; animation: view-in .3s both; }

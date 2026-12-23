@@ -1,6 +1,6 @@
 // Vue « résultat » : variantes, chiffres, profil, export, et mémoire du dernier parcours.
 import { $, fmtInt, fmtKm, countUp, store } from './util.js';
-import { Profile } from './profile.js';
+import { Profile, CLIMB } from './profile.js';
 import { toGpx, saveFile } from './gpx.js';
 
 const LAST = 'dplus-last-v1';
@@ -72,7 +72,7 @@ function hover(e) {
     frame = 0;
     const r = results[current], i = profile.indexAt(lastX - canvas.getBoundingClientRect().left);
     profile.draw({ at: i });
-    onHover([r.lat[i], r.lon[i]]);
+    onHover({ lat: r.lat[i], lon: r.lon[i], ele: r.ele[i], high: (r.ele[i] - r.minEle) / Math.max(20, r.maxEle - r.minEle), climb: profile.g[i] >= CLIMB });
   });
 }
 const leave = () => { cancelAnimationFrame(frame); frame = 0; if (results[current]) profile.draw(); onHover(null); };
