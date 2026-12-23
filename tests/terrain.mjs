@@ -13,6 +13,7 @@ export const PLACES = {
   montmartre: [48.8867, 2.3431], // départ en haut d'une butte : tout commence par une descente
   montmorency: [48.9885, 2.3225], // coteau boisé, sentiers
   brest: [48.392, -4.431],       // port du Moulin Blanc : jetées, bord de mer (altitudes de -75 m signalées)
+  gouesnou: [48.44144, -4.47386], // nord de Brest : peu de relief, gros objectifs (repassages signalés)
   lyon: [45.7676, 4.8344],       // Croix-Rousse et Fourvière
 };
 
@@ -47,4 +48,35 @@ export function spurs(r, step = 10, wide = 16) {
     if (k > 4) { out.push((k - 1) * step); i += k; } // au moins 40 m aller puis retour
   }
   return out;
+}
+
+/**
+ * Mètres parcourus sur une voie déjà empruntée, ou juste à côté dans le même axe (trottoir, contre-allée),
+ * plus de 150 m après le premier passage. Les 250 m autour du départ et de l'arrivée ne comptent pas.
+ */
+export function repeats(r, step = 10, wide = 14) {
+  const kx = 111320 * Math.cos(r.lat[0] * Math.PI / 180), P = [];
+  for (let d = 0, i = 0; d < r.distance; d += step) {
+    while (i < r.dist.length - 2 && r.dist[i + 1] < d) i++;
+    const t = (d - r.dist[i]) / Math.max(1e-6, r.dist[i + 1] - r.dist[i]);
+    P.push([(r.lon[i] + (r.lon[i + 1] - r.lon[i]) * t) * kx, (r.lat[i] + (r.lat[i + 1] - r.lat[i]) * t) * 111320]);
+  }
+  const cell = (x, y) => `${Math.floor(x / 20)},${Math.floor(y / 20)}`, grid = new Map(), end = P.length - 1;
+  const dir = (i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(end, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
+  let n = 0;
+  P.forEach(([x, y], i) => {
+    const near = (k) => Math.hypot(x - P[k][0], y - P[k][1]) < 250;
+    if (!near(0) && !near(end)) {
+      const [ux, uy] = dir(i);
+      let hit = false;
+      for (let a = -1; a <= 1 && !hit; a++) for (let b = -1; b <= 1 && !hit; b++) for (const k of grid.get(cell(x + a * 20, y + b * 20)) || []) {
+        if (i - k < 150 / step || Math.hypot(x - P[k][0], y - P[k][1]) > wide) continue;
+        const [vx, vy] = dir(k);
+        if (Math.abs(ux * vx + uy * vy) > 0.85) { hit = true; break; }
+      }
+      if (hit) n += step;
+    }
+    const c = cell(x, y); if (!grid.has(c)) grid.set(c, []); grid.get(c).push(i);
+  });
+  return n;
 }

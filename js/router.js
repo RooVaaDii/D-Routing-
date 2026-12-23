@@ -117,15 +117,21 @@ export class Router {
     this.used = new Uint8Array(g.M);
     this.streetUsed = new Uint8Array(g.nStreets + 1);
     // Pondérations (pas d'interdiction) contre les passages répétés
-    this.reuseMul = avoidReuse ? 5 : 1.6;         // même tronçon
-    this.streetMul = avoidSameStreet ? 2.2 : 1;   // même rue (nom OSM)
+    this.avoidReuse = avoidReuse;
+    this.reuseMul = avoidReuse ? 14 : 1.6;        // même tronçon, ou voie jumelle (voir graph.js, findTwins)
+    this.streetMul = avoidSameStreet ? 3.5 : 1;   // même rue (nom OSM)
     this.hillCap = hillCap;                       // montées max sur une même côte (0 = illimité)
     this.dijkstraCount = 0;
   }
 
   resetUsage() { this.used.fill(0); this.streetUsed.fill(0); }
   markUsed(seg) {
-    for (const [e] of seg) { this.used[e] = 1; const st = this.g.street[e]; if (st >= 0) this.streetUsed[st] = 1; }
+    const { street, twins, twinStart } = this.g;
+    for (const [e] of seg) {
+      this.used[e] = 1;
+      if (this.avoidReuse) for (let k = twinStart[e]; k < twinStart[e + 1]; k++) this.used[twins[k]] = 1;
+      const st = street[e]; if (st >= 0) this.streetUsed[st] = 1;
+    }
   }
 
   /** Arbre des plus courts chemins (coût surface) depuis src, borné en coût. */
@@ -223,14 +229,9 @@ export class Router {
     return out.reverse();
   }
 
-  /**
-   * Allers-retours : le tracé revient sur ses pas, sur la même voie ou sur une voie parallèle
-   * (trottoir et chaussée, escalier et rue…). La détection est donc géométrique : autour de chaque
-   * point, on regarde si l'avant et l'après se superposent. idx : points du tracé.
-   */
-  backtracks(idx) {
-    const { sLat, sLon, center } = this.g;
-    const STEP = 20, WIDE2 = 22 * 22, ky = 111195, kx = ky * Math.cos(center[0] * Math.PI / 180);
+  /** Points du tracé tous les STEP mètres, en mètres autour du centre (this.bx, this.by). Renvoie leur nombre. */
+  resample(idx) {
+    const { sLat, sLon, center } = this.g, ky = 111195, kx = ky * Math.cos(center[0] * Math.PI / 180);
     const X = this.bx || (this.bx = []), Y = this.by || (this.by = []);
     let n = 0, px = 0, py = 0, need = 0;
     for (let k = 0; k < idx.length; k++) {
@@ -243,6 +244,16 @@ export class Router {
       }
       px = x; py = y;
     }
+    return n;
+  }
+
+  /**
+   * Allers-retours : le tracé revient sur ses pas, sur la même voie ou sur une voie parallèle
+   * (trottoir et chaussée, escalier et rue…). La détection est donc géométrique : autour de chaque
+   * point, on regarde si l'avant et l'après se superposent.
+   */
+  backtracks(n) {
+    const X = this.bx, Y = this.by, WIDE2 = 22 * 22;
     const near = (i, j) => { const dx = X[i] - X[j], dy = Y[i] - Y[j]; return dx * dx + dy * dy < WIDE2; };
     let uturns = 0, spur = 0;
     for (let i = 1; i < n - 1; i++) {
@@ -251,6 +262,49 @@ export class Router {
       if (k > 2) { uturns++; spur += (k - 1) * STEP; i += k; }
     }
     return { uturns, spur };
+  }
+
+  /**
+   * Mètres parcourus là où le tracé est déjà passé, sur la même voie ou juste à côté dans le même axe,
+   * à n'importe quel moment. Croiser son propre tracé ne compte pas, ni les 250 m autour du départ et
+   * de l'arrivée (on ne peut pas toujours en sortir par deux chemins).
+   */
+  repeats(n) {
+    const X = this.bx, Y = this.by, CELL = 20, WIDE2 = 15 * 15, FREE2 = 250 * 250, GAP = 8; // GAP : 160 m après
+    const R = this.cells || (this.cells = this._cells(CELL)), { x0, y0, W, H, head } = R;
+    const next = this.nextS || (this.nextS = []), where = this.whereS || (this.whereS = []);
+    let dup = 0;
+    for (let i = 0; i < n; i++) {
+      const x = X[i], y = Y[i], cx = Math.floor((x - x0) / CELL), cy = Math.floor((y - y0) / CELL);
+      where[i] = -1;
+      if (cx < 1 || cy < 1 || cx >= W - 1 || cy >= H - 1) continue;
+      const a = i ? i - 1 : 0, b = i < n - 1 ? i + 1 : i, ux = X[b] - X[a], uy = Y[b] - Y[a], ul = Math.sqrt(ux * ux + uy * uy) || 1;
+      const s0 = (x - X[0]) ** 2 + (y - Y[0]) ** 2, s1 = (x - X[n - 1]) ** 2 + (y - Y[n - 1]) ** 2;
+      let hit = s0 < FREE2 || s1 < FREE2;
+      const free = hit;
+      for (let yy = cy - 1; yy <= cy + 1 && !hit; yy++) for (let xx = cx - 1; xx <= cx + 1 && !hit; xx++) {
+        for (let k = head[yy * W + xx]; k >= 0; k = next[k]) {
+          if (i - k < GAP) continue;
+          const dx = x - X[k], dy = y - Y[k];
+          if (dx * dx + dy * dy > WIDE2) continue;
+          const vx = X[k + 1] - X[k ? k - 1 : 0], vy = Y[k + 1] - Y[k ? k - 1 : 0];
+          if (Math.abs(ux * vx + uy * vy) > 0.85 * ul * Math.sqrt(vx * vx + vy * vy)) { hit = true; break; }
+        }
+      }
+      if (hit && !free) dup += STEP;
+      const c = cy * W + cx;
+      next[i] = head[c]; head[c] = i; where[i] = c;
+    }
+    for (let i = 0; i < n; i++) if (where[i] >= 0) head[where[i]] = -1;
+    return dup;
+  }
+  _cells(size) {
+    const { x, y } = this.g;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let i = 0; i < x.length; i++) { if (x[i] < x0) x0 = x[i]; if (x[i] > x1) x1 = x[i]; if (y[i] < y0) y0 = y[i]; if (y[i] > y1) y1 = y[i]; }
+    x0 -= 200; y0 -= 200;
+    const W = Math.ceil((x1 + 200 - x0) / size), H = Math.ceil((y1 + 200 - y0) / size);
+    return { x0, y0, W, H, head: new Int32Array(W * H).fill(-1) };
   }
 
   /** Statistiques d'un parcours (liste de traversées). */
@@ -263,14 +317,18 @@ export class Router {
     eles.length = 0; idx.length = 0;
     // Passages répétés dans une même rue : une « visite » = suite d'arêtes de la même rue
     const visits = new Map();
-    let revisit = 0, runStreet = -2;
+    let revisit = 0, runStreet = -2, away = 0; // away : distance depuis qu'on a quitté la dernière rue nommée
     for (let k = 0; k < path.length; k++) {
       const [e, rev] = path[k];
       const s0 = g.s0[e], n = g.sn[e];
       for (let j = k ? 1 : 0; j < n; j++) { const i = rev ? s0 + n - 1 - j : s0 + j; eles.push(g.sEle[i]); idx.push(i); }
       L += g.len[e];
       const st = g.street[e];
-      if (st !== runStreet) { runStreet = st; if (st >= 0) visits.set(st, (visits.get(st) || 0) + 1); }
+      if (st < 0) away += g.len[e];
+      else {
+        if (st !== runStreet || away > 60) visits.set(st, (visits.get(st) || 0) + 1);
+        runStreet = st; away = 0;
+      }
       if (st >= 0 && visits.get(st) > 1) revisit += g.len[e];
       if (g.surf[e] === SURF.UNPAVED) unpaved += g.len[e];
       const c = seen.get(e) || 0;
@@ -303,7 +361,11 @@ export class Router {
     // Nombre de montées limité : les montées (≥ 10 m, comme « Montées » affiché) au-delà des N
     // plus grandes ne rapportent plus rien et coûtent ; quelques grandes montées plutôt que
     // beaucoup de petites.
-    if (this.noUturn) Object.assign(out, this.backtracks(idx));
+    if (this.noUturn) {
+      const n = this.resample(idx);
+      Object.assign(out, this.backtracks(n));
+      if (this.avoidReuse) out.dup = this.repeats(n);
+    }
     if (this.maxClimbs > 0) {
       const gains = prof.climbs.filter((c) => c >= 10).sort((a, b) => b - a);
       out.climbsOver = Math.max(0, gains.length - this.maxClimbs);
@@ -315,6 +377,7 @@ export class Router {
 
 // --- Montées (programmation dynamique sur le DAG des arêtes montantes) --------
 
+const STEP = 20; // pas de rééchantillonnage des tracés (m)
 const BUCKETS = [150, 250, 400, 650, 1000, 1500, 2200, 3200];
 const NB = BUCKETS.length;
 const bucketOf = (l) => { let b = 0; while (b < NB - 1 && l > BUCKETS[b]) b++; return b; };
@@ -635,6 +698,8 @@ function solveRepeats(g, router, tree, treeEnd, climbs, climbPath, { dmin, dmax,
 
 // --- Boucle libre --------------------------------------------------------------------
 
+export const DUP_OK = 120; // m : carrefours et raccords inévitables
+
 function solveLoop(g, router, tree, climbs, climbPath, ctx) {
   const { dmin, dmax, s, end, treeEnd, must, budgetMs, rand, t0, onProgress, circuitReps = 0, wOverlap = 1, wStreet = 0.7, goalUp = null } = ctx;
   let { target } = ctx;
@@ -721,7 +786,10 @@ function solveLoop(g, router, tree, climbs, climbPath, ctx) {
     const q = st.quality - 1.5 * st.excess - (st.climbsOver !== undefined ? 1.5 * st.extraQ + 20 * st.climbsOver : 0);
     // Aller-retour : 15 points chacun + 0,15 par mètre (une impasse de 200 m gravie pour quelques
     // mètres de D+ n'en vaut plus la peine).
-    const zigzag = st.uturns !== undefined ? 15 * st.uturns + 0.15 * st.spur : 0;
+    // Repasser au même endroit : 0,5 point par mètre, plus que ce qu'une côte peut rapporter. Avec un
+    // objectif de D+ (jusqu'à 12 points par mètre manquant), 15 points au-delà du toléré : l'option est
+    // une règle, elle passe avant l'objectif (voir aussi `miss`, plus bas).
+    const zigzag = (st.uturns !== undefined ? 15 * st.uturns + 0.15 * st.spur : 0) + 0.5 * (st.dup || 0) + (goalUp ? 15 * Math.max(0, (st.dup || 0) - DUP_OK) : 0);
     let score;
     if (goalUp) {
       // Part du D+ venant de vraies montées : les « dents de scie » restent pénalisées.
@@ -805,6 +873,13 @@ function solveLoop(g, router, tree, climbs, climbPath, ctx) {
       const seen = new Set();
       sol.els = sol.els.filter((e) => !seen.has(e.c.slot) && seen.add(e.c.slot));
       if (!sol.els.length) sol.els.push({ t: 'c', c: pickClimb() });
+      order(sol);
+      return sol;
+    }
+    if (res.dup > DUP_OK && sol.els.length > 1 && rand() < 0.6) {
+      // Le parcours se marche dessus : on allège avant tout autre réglage.
+      const k = Math.floor(rand() * sol.els.length);
+      if (rand() < 0.6) sol.els.splice(k, 1); else sol.els[k] = { t: 'c', c: pickClimb() };
       order(sol);
       return sol;
     }
@@ -924,7 +999,7 @@ function solveLoop(g, router, tree, climbs, climbPath, ctx) {
 
   // Résultats variés : on écarte les tracés trop semblables.
   // Ceux qui respectent la plage et le nombre de montées demandés passent toujours avant les autres.
-  const miss = (r) => (outOfRange(r) ? 2 : 0) + (r.climbsOver > 0 ? 1 : 0);
+  const miss = (r) => (r.dup > DUP_OK ? 4 : 0) + (outOfRange(r) ? 2 : 0) + (r.climbsOver > 0 ? 1 : 0);
   pool.sort((a, b) => miss(a.res) - miss(b.res) || b.res.score - a.res.score);
   const out = [];
   for (const { sol, res } of pool) {
@@ -939,7 +1014,7 @@ function solveLoop(g, router, tree, climbs, climbPath, ctx) {
     if (out.length >= 3) break;
   }
   return out.map(({ res, sol }) => ({
-    path: res.path, kind: circuitReps ? 'circuit' : 'loop', score: res.score, overlap: res.overlap,
+    path: res.path, kind: circuitReps ? 'circuit' : 'loop', score: res.score, overlap: res.overlap, dup: res.dup,
     revisit: res.revisit, evals,
     circuit: circuitReps ? sol.els.map((e) => ({
       length: e.c.len, gain: e.c.gain, grade: e.c.grade, reps: circuitReps,

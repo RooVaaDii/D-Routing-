@@ -268,6 +268,7 @@ export function buildGraph(elements, elevAt, center) {
   Object.assign(g, { adjStart, adjEdge, adjTo, adjRev });
   g.grid = buildGrid(g, 250);
   labelComponents(g);
+  findTwins(g);
   return g;
 }
 
@@ -410,4 +411,71 @@ export function nearestNode(g, px, py, ok = () => true) {
     forEachNear(g, px, py, r, (i, d2) => { if (d2 < bestD && ok(i)) { bestD = d2; best = i; } });
   }
   return best;
+}
+
+/**
+ * Voies jumelles : deux arêtes qui suivent le même axe à moins de 15 m l'une de l'autre (trottoir et
+ * chaussée, deux sens d'un boulevard, piste cyclable). Les emprunter l'une après l'autre, c'est
+ * repasser au même endroit. twins[twinStart[e] … twinStart[e + 1]] : jumelles de l'arête e.
+ */
+function findTwins(g) {
+  const { M, eu, ev, s0, sn, sLat, sLon, len } = g, CELL = 23, WIDE = 15; // CELL ≥ WIDE + un demi-segment : les 9 cases autour suffisent
+  const { toXY } = makeProjection(...g.center);
+  const n = sLat.length, X = new Float32Array(n), Y = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const p = toXY(sLat[i], sLon[i]); X[i] = p[0]; Y[i] = p[1]; }
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (let i = 0; i < n; i++) { if (X[i] < x0) x0 = X[i]; if (X[i] > x1) x1 = X[i]; if (Y[i] < y0) y0 = Y[i]; if (Y[i] > y1) y1 = Y[i]; }
+  const W = Math.floor((x1 - x0) / CELL) + 1, H = Math.floor((y1 - y0) / CELL) + 1;
+  // Segments (un par point sauf le dernier de chaque arête) rangés par case de leur milieu (15 m au plus).
+  const owner = new Int32Array(n).fill(-1), cellOf = new Int32Array(n).fill(-1), start = new Int32Array(W * H + 1);
+  for (let e = 0; e < M; e++) for (let i = s0[e]; i < s0[e] + sn[e] - 1; i++) {
+    owner[i] = e;
+    const c = Math.floor(((Y[i] + Y[i + 1]) / 2 - y0) / CELL) * W + Math.floor(((X[i] + X[i + 1]) / 2 - x0) / CELL);
+    cellOf[i] = c; start[c + 1]++;
+  }
+  for (let c = 0; c < W * H; c++) start[c + 1] += start[c];
+  const fill = start.slice(), items = new Int32Array(start[W * H]);
+  for (let i = 0; i < n; i++) if (cellOf[i] >= 0) items[fill[cellOf[i]]++] = i;
+
+  const pairs = []; // e, jumelle, …
+  const hits = new Uint8Array(M), touched = [];
+  for (let e = 0; e < M; e++) {
+    if (len[e] < 12) continue; // traversées, raccords
+    const segs = sn[e] - 1, tests = Math.min(5, segs);
+    for (let t = 0; t < tests; t++) {
+      const i = s0[e] + Math.floor(((t + 0.5) / tests) * segs), px = (X[i] + X[i + 1]) / 2, py = (Y[i] + Y[i + 1]) / 2;
+      const dx = X[i + 1] - X[i], dy = Y[i + 1] - Y[i], dl = Math.hypot(dx, dy) || 1;
+      const cx = Math.floor((px - x0) / CELL), cy = Math.floor((py - y0) / CELL);
+      for (let yy = Math.max(0, cy - 1); yy <= cy + 1 && yy < H; yy++) for (let xx = Math.max(0, cx - 1); xx <= cx + 1 && xx < W; xx++) {
+        for (let q = start[yy * W + xx]; q < start[yy * W + xx + 1]; q++) {
+          const j = items[q], f = owner[j];
+          if (f === e) continue;
+          const ux = X[j + 1] - X[j], uy = Y[j + 1] - Y[j], l2 = ux * ux + uy * uy;
+          if (l2 < 1) continue;
+          const u = ((px - X[j]) * ux + (py - Y[j]) * uy) / l2;
+          if (u < -0.05 || u > 1.05) continue; // à côté du segment, pas dans son prolongement
+          const ox = px - X[j] - u * ux, oy = py - Y[j] - u * uy;
+          if (ox * ox + oy * oy > WIDE * WIDE || Math.abs(dx * ux + dy * uy) < 0.88 * dl * Math.sqrt(l2)) continue;
+          if (hits[f] & 128) continue; // déjà compté pour ce point
+          if (!hits[f]) touched.push(f);
+          hits[f] = (hits[f] + 1) | 128;
+        }
+      }
+      for (const f of touched) hits[f] &= 127;
+    }
+    for (const f of touched) {
+      // Bouts d'une même voie qui se suivent : jamais jumeaux.
+      const linked = eu[f] === eu[e] || eu[f] === ev[e] || ev[f] === eu[e] || ev[f] === ev[e];
+      if (hits[f] >= Math.max(1, tests * 0.5) && !(linked && tests < 3)) pairs.push(e, f);
+      hits[f] = 0;
+    }
+    touched.length = 0;
+  }
+  // Relation rendue symétrique : une longue chaussée est jumelle de chaque bout de trottoir qui la longe.
+  const count = new Int32Array(M + 1);
+  for (let k = 0; k < pairs.length; k += 2) { count[pairs[k] + 1]++; count[pairs[k + 1] + 1]++; }
+  for (let e = 0; e < M; e++) count[e + 1] += count[e];
+  const at = count.slice(), twins = new Int32Array(pairs.length);
+  for (let k = 0; k < pairs.length; k += 2) { twins[at[pairs[k]]++] = pairs[k + 1]; twins[at[pairs[k + 1]]++] = pairs[k]; }
+  g.twinStart = count; g.twins = twins;
 }

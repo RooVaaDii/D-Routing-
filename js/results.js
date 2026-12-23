@@ -6,6 +6,12 @@ import { toGpx, saveFile } from './gpx.js';
 const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 const access = (c) => (c.exit == null || Math.abs(c.exit - c.approach) < 50 ? `Accès depuis le départ : ${fmtKm(c.approach)} km, aller puis retour`
   : `Accès : ${fmtKm(c.approach)} km depuis le départ, puis ${fmtKm(c.exit)} km jusqu’à l’arrivée`);
+/** Passages répétés, dès qu'ils comptent : exacts (m) si l'option est active, sinon en part du tracé. */
+function twice(r) {
+  if (r.kind !== 'loop') return '';
+  if (r.dup > 120) return `${fmtInt(Math.round(r.dup / 10) * 10)} m sont parcourus deux fois, faute d’autre chemin. `;
+  return r.dup === undefined && r.overlap > 0.05 ? `${Math.round(r.overlap * 100)} % du tracé est emprunté deux fois. ` : '';
+}
 const LAST = 'dplus-last-v1';
 let results = [], current = 0, context = {}, profile = null;
 let onShow = () => {}, onHover = () => {};
@@ -50,19 +56,19 @@ export function show(i) {
   // Objectif dénivelé hors d'atteinte : on le dit, et on propose quoi changer.
   const { goal } = context, off = goal && (r.up < goal.lo || r.up > goal.hi);
   $('rGoal').hidden = !off;
-  if (context.shared) { $('rGoal').hidden = false; $('rGoal').textContent = 'Ce parcours t’a été partagé. Touche « Modifier » pour en chercher un autre depuis le même départ.'; }
   if (off) {
-    $('rGoal').textContent = r.up < goal.lo
-      ? `L’objectif de +${fmtInt(goal.up)} m n’est pas atteignable ici en moins de ${fmtInt(goal.maxKm)} km. Essaie un départ plus vallonné ou une marge plus large.`
-      : `Un peu plus que les +${fmtInt(goal.up)} m visés : pas de parcours plus juste ici.`;
+    $('rGoal').textContent = r.up > goal.hi ? `Un peu plus que les +${fmtInt(goal.up)} m visés : pas de parcours plus juste ici.`
+      : context.strict ? `Sans repasser au même endroit, +${fmtInt(r.up)} m est le mieux trouvé ici. Pour viser +${fmtInt(goal.up)} m, désactive « Ne pas repasser par le même tronçon » ou choisis « Répétitions de côte ».`
+      : `+${fmtInt(goal.up)} m, c’est trop pour ce coin : +${fmtInt(r.up)} m est le mieux trouvé. Essaie un départ plus vallonné ou une marge plus large.`;
   }
+  if (context.shared) { $('rGoal').hidden = false; $('rGoal').textContent = 'Ce parcours t’a été partagé. Touche « Modifier » pour en chercher un autre depuis le même départ.'; }
   const facts = [
     ['Descente', `${fmtInt(r.down)} m`], ['Altitude', `${fmtInt(r.minEle)} à ${fmtInt(r.maxEle)} m`],
     ['Par km', `+${fmtInt(r.up / (r.distance / 1000))} m`],
     r.kind === 'repeat' ? ['Répétitions', r.climb.reps] : ['Montées', r.bigClimbs],
   ];
   $('rFacts').innerHTML = facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
-  $('source').textContent = `${r.kind === 'loop' && r.overlap > 0.05 ? `${Math.round(r.overlap * 100)} % du tracé est emprunté deux fois. ` : ''}Rues OpenStreetMap${context.demSource ? `, altitudes ${context.demSource}` : ''}.`;
+  $('source').textContent = `${twice(r)}Rues OpenStreetMap${context.demSource ? `, altitudes ${context.demSource}` : ''}.`;
   profile.setRoute(r);
   onShow(i);
 }
@@ -106,8 +112,8 @@ $('gpx').onclick = () => {
 
 const num = (a, d) => Array.from(a, (x) => +x.toFixed(d));
 export function rememberResults(start, end) {
-  const keep = ({ lat, lon, ele, dist, distance, up, down, minEle, maxEle, bigClimbs, kind, overlap, climb, circuit, pois }) => ({
-    lat: num(lat, 6), lon: num(lon, 6), ele: num(ele, 1), dist: num(dist, 0), distance, up, down, minEle, maxEle, bigClimbs, kind, overlap, circuit, pois,
+  const keep = ({ lat, lon, ele, dist, distance, up, down, minEle, maxEle, bigClimbs, kind, overlap, dup, climb, circuit, pois }) => ({
+    lat: num(lat, 6), lon: num(lon, 6), ele: num(ele, 1), dist: num(dist, 0), distance, up, down, minEle, maxEle, bigClimbs, kind, overlap, dup, circuit, pois,
     climb: climb && { ...climb, coords: undefined },
   });
   store.set(LAST, { start, end, context, routes: results.map(keep) });

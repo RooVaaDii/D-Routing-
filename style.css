@@ -150,7 +150,8 @@ input[type=range]::-moz-range-thumb { width: 44px; height: 44px; border: none; b
 input[type=range]:focus-visible { outline: none; } input[type=range]:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--ink); outline-offset: -4px; }
 
 /* Choix : des lames côte à côte ; la noire glisse vers le choix touché (--i, --n posés par js/controls.js) */
-.seg { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: var(--gap); flex: none; }
+.seg { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--gap); flex: none; } /* minmax : colonnes strictement égales, la lame noire tombe juste */
+.opt .seg span { padding: 0 4px; }
 .seg::before { content: ""; position: absolute; z-index: 1; inset: 0 auto 0 0; width: calc((100% - var(--gap) * (var(--n, 2) - 1)) / var(--n, 2)); background: var(--ink);
   transform: translateX(calc((100% + var(--gap)) * var(--i, 0))); transition: transform .26s var(--ease); }
 .seg label { position: relative; flex: 1 1 0; background: var(--soft); }

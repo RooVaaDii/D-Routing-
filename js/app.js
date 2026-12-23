@@ -376,15 +376,17 @@ async function generate() {
       }
     }
     const goal = s.up ? { up: s.up, lo: s.up * (1 - s.tol), hi: s.up * (1 + s.tol), maxKm: s.dmax } : null;
-    // D'abord ceux qui tombent dans la marge, puis le plus court (objectif dénivelé) ou le plus de D+.
-    const miss = (r) => (goal ? r.up < goal.lo || r.up > goal.hi : r.distance < s.dmin * 1000 || r.distance > s.dmax * 1000);
-    const routes = res.routes.sort((a, b) => miss(a) - miss(b) || (goal ? a.distance - b.distance : b.up - a.up));
+    // Dans l'ordre : ceux qui ne repassent pas au même endroit (si demandé), ceux dans la marge, puis le
+    // plus court (objectif dénivelé atteint), le plus proche de l'objectif (manqué) ou le plus de D+.
+    const again = (r) => (r.dup > 120 ? 1 : 0);
+    const miss = (r) => (goal ? Math.max(0, goal.lo - r.up, r.up - goal.hi) : r.distance < s.dmin * 1000 || r.distance > s.dmax * 1000 ? 1 : 0);
+    const routes = res.routes.sort((a, b) => again(a) - again(b) || miss(a) - miss(b) || (goal ? a.distance - b.distance : b.up - a.up));
     if (!routes.length) throw new Error('Aucun parcours trouvé ici. Essaie une autre distance, une autre surface ou un autre départ.');
     diag.log(`résultat : ${routes.map((r) => `${fmtKm(r.distance)} km +${fmtInt(r.up)} m`).join(' | ')} ; ${routes[0].evals ?? '-'} parcours testés en ${Math.round(res.timeMs)} ms`);
     step('search', 'done'); progress(1); liveBest(routes[0].up);
     $('searchTitle').textContent = routes.length > 1 ? `${routes.length} parcours retenus` : 'Parcours retenu';
     for (const q of routes) q.pois = poisAlong(q, currentArea()?.pois);
-    setResults(routes, { goal, demSource: currentArea()?.demSource || '' });
+    setResults(routes, { goal, demSource: currentArea()?.demSource || '', strict: s.reuse && s.mode === 'loop' });
     await eliminate(routes);
     if (off()) return;
     rememberResults(start, end);
