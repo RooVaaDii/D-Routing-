@@ -31,6 +31,7 @@ export function show(i) {
   current = i;
   const r = results[i];
   [...$('variants').children].forEach((b, k) => { b.classList.toggle('on', k === i); b.setAttribute('aria-selected', String(k === i)); });
+  $('rUp').closest('.hero').classList.toggle('long', r.up >= 1000);
   countUp($('rUp'), r.up, (x) => `+${fmtInt(x)}`);
   countUp($('rDist'), r.distance, fmtKm);
 

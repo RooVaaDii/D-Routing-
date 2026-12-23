@@ -43,7 +43,8 @@ function render() {
   $('rangeOut').textContent = up
     ? `entre ${fmtInt(s.up * (1 - s.tol))} et ${fmtInt(s.up * (1 + s.tol))} m`
     : `entre ${fmtDec(s.dmin)} et ${fmtDec(s.dmax)} km`;
-  for (const id of ['dist', 'up']) { const el = $(id); el.style.setProperty('--pct', `${((el.value - el.min) / (el.max - el.min)) * 100}%`); }
+  const range = $(up ? 'up' : 'dist');
+  range.parentElement.style.setProperty('--pct', (range.value - range.min) / (range.max - range.min));
 
   const rep = s.mode === 'repeat';
   $('modeHelp').textContent = rep

@@ -2,7 +2,7 @@
 // - symbole : la ville à gauche, la montagne à droite, une même pente jusqu'au sommet ; les pièces
 //   sont séparées par des rues d'un côté, par des failles de l'autre ;
 // - mot : capitales larges et lourdes (d'après Anybody, licence OFL), accent coupé à l'angle des toits.
-const COLORS = { ink: '#111214', bg: '#F6F6F4', white: '#FFFFFF' };
+const COLORS = { ink: '#111214', bg: '#F4F4F2', white: '#FFFFFF' };
 
 // De gauche à droite : quatre immeubles, puis la montagne en trois pans.
 const PIECES = [

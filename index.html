@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Dré</title>
   <meta name="description" content="Tout droit dans la pente : des parcours de course à pied qui cherchent le dénivelé, d'où que tu partes.">
-  <meta name="theme-color" content="#F6F6F4">
+  <meta name="theme-color" content="#F4F4F2">
 
   <!-- Installation (PWA) -->
   <link rel="manifest" href="manifest.webmanifest">
@@ -34,16 +34,17 @@
   <!-- splash:fin -->
 
   <link rel="preload" href="assets/archivo.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/anybody.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin>
 
   <!-- Écran de lancement : affiché avant tout le reste, sans attendre styles ni scripts -->
   <style>
-    html { background: #F6F6F4; }
+    html { background: #F4F4F2; }
     body { margin: 0; }
     /* La ville sort du sol, immeuble après immeuble, jusqu'au sommet. Seuls des déplacements et des
        opacités d'éléments entiers sont animés : le GPU s'en charge, même pendant que la carte se
        prépare. La première image est le fond seul, identique à l'image de lancement d'iOS. */
-    #launch { position: fixed; inset: 0; z-index: 3000; background: #F6F6F4; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+    #launch { position: fixed; inset: 0; z-index: 3000; background: #F4F4F2; display: flex; flex-direction: column; align-items: center; justify-content: center; }
     #launch .peak, #launch .name { position: relative; width: 148px; overflow: hidden; }
     #launch .peak { height: 120.6px; } #launch .name { height: 60.1px; margin-top: 12px; }
     #launch svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: #111214; will-change: transform; animation: launch-rise .62s cubic-bezier(.16,.84,.24,1) both; }
@@ -113,8 +114,10 @@
             <label><input type="radio" name="goal" value="up"><span>Dénivelé</span></label>
           </div>
         </div>
-        <input id="dist" type="range" min="2" max="42" step="0.5" value="12" aria-label="Distance en kilomètres">
-        <input id="up" type="range" min="50" max="1500" step="10" value="300" aria-label="Dénivelé positif visé en mètres" hidden>
+        <div class="ramp">
+          <input id="dist" type="range" min="2" max="42" step="0.5" value="12" aria-label="Distance en kilomètres">
+          <input id="up" type="range" min="50" max="1500" step="10" value="300" aria-label="Dénivelé positif visé en mètres" hidden>
+        </div>
 
         <div class="tol-row">
           <p><span id="tolLabel">Marge sur la distance</span><small id="rangeOut">entre 11,4 et 12,6 km</small></p>

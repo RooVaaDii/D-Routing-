@@ -6,8 +6,9 @@
 //   plafond.
 
 /* release:début */
-const VERSION = '5e168296c9';
+const VERSION = '27e44b583a';
 const SHELL = [
+  'assets/anybody.woff2',
   'assets/archivo.woff2',
   'assets/icons/apple-touch-icon.png',
   'assets/icons/favicon.svg',

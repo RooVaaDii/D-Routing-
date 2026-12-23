@@ -63,6 +63,10 @@ Aucune compilation : modules JavaScript natifs, bibliothèques copiées dans `ve
 | `sw.js`, `js/pwa.js` | Hors connexion, mises à jour, installation |
 | `js/diag.js` | Journal de diagnostic : ajouter `#diag` à l'adresse |
 
+## Style
+
+Il découle du logo : lames droites séparées par 3 px, coupes nettes, noir franc, aucun arrondi. L'orange est réservé à la pente et au tracé. Le curseur et le profil sont faits de lames, comme le symbole ; le bouton principal a le pan coupé d'un de ses immeubles. Grands chiffres en Anybody (comme le mot du logo), tout le reste en Archivo.
+
 ## Lancer en local, publier
 
 ```

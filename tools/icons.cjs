@@ -15,7 +15,7 @@ const SCREENS = [[375, 667, 2], [375, 812, 3], [390, 844, 3], [393, 852, 3], [40
   const b = await chromium.launch();
   const shot = async (html, w, h, dpr, file) => {
     const p = await b.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: dpr });
-    await p.setContent(`<body style="margin:0;height:100vh;display:grid;place-items:center;background:#F6F6F4">${html}</body>`);
+    await p.setContent(`<body style="margin:0;height:100vh;display:grid;place-items:center;background:#F4F4F2">${html}</body>`);
     await p.screenshot({ path: out(file) });
     await p.close();
   };

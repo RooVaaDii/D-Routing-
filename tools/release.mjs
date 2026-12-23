@@ -25,7 +25,7 @@ const graph = (f, seen = new Set()) => {
 const modules = [...graph('js/app.js')].concat('vendor/maplibre/maplibre-gl-shared.mjs');
 const index = between(read('index.html').toString(), 'modules', modules.map((m) => `  <link rel="modulepreload" href="${m}">\n`).join(''), ['<!-- ']);
 
-const files = ['index.html', 'style.css', 'manifest.webmanifest', 'assets/archivo.woff2', ...ls('js').filter((f) => f.endsWith('.js')),
+const files = ['index.html', 'style.css', 'manifest.webmanifest', 'assets/archivo.woff2', 'assets/anybody.woff2', ...ls('js').filter((f) => f.endsWith('.js')),
   ...ls('vendor/maplibre').filter((f) => /\.(mjs|css)$/.test(f)), ...ls('vendor/mvt').filter((f) => f.endsWith('.js')),
   ...ls('assets/icons').filter((f) => /favicon|icon-192|apple/.test(f))].sort();
 const h = crypto.createHash('sha256');

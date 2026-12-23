@@ -1,8 +1,10 @@
-// Profil altimétrique : aire grise, montées en orange (d'autant plus vif que c'est raide), et
-// curseur synchronisé avec la carte. Le dessin complet est gardé en mémoire : suivre le doigt ne
-// redessine que le curseur.
+// Profil altimétrique en lames, comme le logo : chaque lame suit le terrain, en noir, ou en orange
+// là où ça monte vraiment. Curseur synchronisé avec la carte ; le dessin complet est gardé en
+// mémoire : suivre le doigt ne redessine que le curseur.
 
-const PAD = { l: 30, r: 6, t: 24, b: 18 };
+const PAD = { l: 0, r: 0, t: 26, b: 20 };
+const SLAB = 7, GAP = 2;   // largeur visée d'une lame et interstice (px)
+export const CLIMB = 0.04; // pente à partir de laquelle une lame est orange
 
 /** Pente lissée (fenêtre ±75 m) en chaque point du tracé. */
 export function grades(route, half = 75) {
@@ -36,31 +38,35 @@ export class Profile {
     const X = this.X = (d) => PAD.l + (d / D) * (w - PAD.l - PAD.r);
     const Y = this.Y = (e) => PAD.t + (1 - (e - lo) / (hi - lo)) * (base - PAD.t);
 
-    x.font = '500 11px Archivo, system-ui, sans-serif'; x.fillStyle = c.sub; x.strokeStyle = c.rule; x.lineWidth = 1;
-    const stepE = niceStep((hi - lo) / 3);
-    for (let e = Math.ceil(lo / stepE) * stepE; e <= hi; e += stepE) {
-      const y = Math.round(Y(e)) + 0.5;
-      x.beginPath(); x.moveTo(PAD.l, y); x.lineTo(w - PAD.r, y); x.stroke();
-      x.fillText(String(Math.round(e)), 0, y + 4);
-    }
+    x.font = '500 11px Archivo, system-ui, sans-serif'; x.fillStyle = c.sub;
     const stepD = niceStep(D / 5000) * 1000;
     x.textAlign = 'center';
-    for (let d = stepD; X(d) < w - 18; d += stepD) x.fillText(`${+(d / 1000).toFixed(1)} km`.replace('.', ','), X(d), h - 3);
+    for (let d = stepD; X(d) < w - 18; d += stepD) x.fillText(`${+(d / 1000).toFixed(1)} km`.replace('.', ','), X(d), h - 4);
 
-    // Une colonne par pixel : léger même pour un tracé de plusieurs milliers de points.
-    const px = 1 / dpr;
-    for (let i = 0, sx = PAD.l; sx < w - PAD.r; sx += px) {
-      const d = ((sx - PAD.l) / (w - PAD.l - PAD.r)) * D;
-      while (i < r.dist.length - 2 && r.dist[i + 1] < d) i++;
-      const f = Math.min(1, Math.max(0, (d - r.dist[i]) / (r.dist[i + 1] - r.dist[i] || 1)));
-      const y = Y(r.ele[i] + (r.ele[i + 1] - r.ele[i]) * f), steep = Math.min(1, Math.max(0, (this.g[i] - 0.02) / 0.1));
-      x.globalAlpha = 1; x.fillStyle = '#E8E8EB'; x.fillRect(sx, y, px, base - y);
-      if (steep > 0) { x.globalAlpha = 0.18 + 0.72 * steep; x.fillStyle = c.accent; x.fillRect(sx, y, px, base - y); }
+    // Découpage en lames ; le haut de chacune garde le vrai tracé du terrain.
+    const n = Math.round((w + GAP) / (SLAB + GAP)), step = (w + GAP) / n;
+    const at = (d, i) => { const f = Math.min(1, Math.max(0, (d - r.dist[i]) / (r.dist[i + 1] - r.dist[i] || 1))); return r.ele[i] + (r.ele[i + 1] - r.ele[i]) * f; };
+    this.slabs = [];
+    for (let k = 0, i = 0; k < n; k++) {
+      const x0 = k * step, x1 = x0 + step - GAP, d0 = (x0 / w) * D, d1 = (x1 / w) * D, top = [];
+      while (i < r.dist.length - 2 && r.dist[i + 1] < d0) i++;
+      top.push([x0, Y(at(d0, i))]);
+      let sum = 0, m = 0;
+      while (i < r.dist.length - 2 && r.dist[i + 1] < d1) { i++; top.push([X(r.dist[i]), Y(r.ele[i])]); sum += this.g[i]; m++; }
+      top.push([x1, Y(at(d1, i))]);
+      this.slabs.push({ x0, x1, top, climb: (m ? sum / m : this.g[i]) >= CLIMB });
     }
-    x.globalAlpha = 1;
-    x.beginPath();
-    for (let i = 0; i < r.ele.length; i++) x.lineTo(X(r.dist[i]), Y(r.ele[i]));
-    x.strokeStyle = c.ink; x.lineWidth = 1.6; x.lineJoin = 'round'; x.stroke();
+    this.base = base;
+    for (const s of this.slabs) this._slab(x, s, 1);
+  }
+
+  /** Une lame, à la part k de sa hauteur. */
+  _slab(x, { x0, x1, top, climb }, k) {
+    const { base, c } = this;
+    x.fillStyle = climb ? c.accent : c.ink;
+    x.beginPath(); x.moveTo(x0, base);
+    for (const [px, py] of top) x.lineTo(px, base - (base - py) * k);
+    x.lineTo(x1, base); x.fill();
   }
 
   /** Affiche le profil : part dévoilée (0 → 1) et point survolé éventuel. */
@@ -72,18 +78,33 @@ export class Profile {
     const x = canvas.getContext('2d'), { dpr, w, h } = this;
     x.setTransform(1, 0, 0, 1, 0, 0);
     x.clearRect(0, 0, canvas.width, canvas.height);
-    const cut = Math.round((PAD.l + (w - PAD.l) * reveal) * dpr);
-    if (cut > 0) x.drawImage(this.full, 0, 0, cut, canvas.height, 0, 0, cut, canvas.height);
-    if (at < 0) return;
+    if (reveal >= 1) x.drawImage(this.full, 0, 0);
+    else {
+      // Les lames sortent du sol l'une après l'autre, du départ à l'arrivée.
+      x.scale(dpr, dpr);
+      this.slabs.forEach((s, i, all) => {
+        const k = Math.min(1, Math.max(0, (reveal * 1.25 - i / all.length) / 0.25));
+        if (k > 0) this._slab(x, s, 1 - (1 - k) ** 3);
+      });
+      x.setTransform(1, 0, 0, 1, 0, 0);
+    }
+    if (at < 0) {
+      if (reveal >= 1 && this.slabs.some((s) => s.climb)) {
+        x.scale(dpr, dpr);
+        x.font = '500 11px Archivo, system-ui, sans-serif'; x.textAlign = 'left';
+        x.fillStyle = c.accent; x.fillRect(0, 4, 5, 10); x.fillStyle = c.sub; x.fillText(`Ça monte à plus de ${CLIMB * 100} %`, 11, 13);
+      }
+      return;
+    }
     x.scale(dpr, dpr);
     const px = this.X(r.dist[at]), py = this.Y(r.ele[at]);
-    x.strokeStyle = c.ink; x.lineWidth = 1.2;
-    x.beginPath(); x.moveTo(px, 18); x.lineTo(px, h - PAD.b); x.stroke();
-    x.fillStyle = c.bg; x.lineWidth = 3; x.beginPath(); x.arc(px, py, 5.5, 0, 7); x.fill(); x.stroke();
+    x.fillStyle = c.bg; x.fillRect(px - 3.5, 20, 7, h - PAD.b - 20);
+    x.fillStyle = c.ink; x.fillRect(px - 1, 20, 2, h - PAD.b - 20);
+    x.fillStyle = c.bg; x.fillRect(px - 6, py - 6, 12, 12); x.fillStyle = c.ink; x.fillRect(px - 4, py - 4, 8, 8);
     const label = `${(r.dist[at] / 1000).toFixed(1).replace('.', ',')} km   ${Math.round(r.ele[at])} m   ${(this.g[at] * 100).toFixed(0)} %`;
     x.font = '600 12px Archivo, system-ui, sans-serif'; x.textAlign = 'left';
     const tw = x.measureText(label).width + 16, lx = Math.min(Math.max(px - tw / 2, 0), w - tw);
-    x.fillStyle = c.ink; x.beginPath(); x.roundRect(lx, 0, tw, 20, 6); x.fill();
+    x.fillStyle = c.ink; x.fillRect(lx, 0, tw, 20);
     x.fillStyle = c.bg; x.fillText(label, lx + 8, 14.5);
   }
 
