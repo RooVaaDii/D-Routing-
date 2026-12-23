@@ -1,6 +1,6 @@
 // L'appli réelle dans un navigateur, avec les vrais services. Un scénario par processus :
 //   python3 -m http.server 8080 --bind 127.0.0.1 &
-//   NODE_PATH=$(npm root -g) node tests/app.cjs <phone|desktop|features|share|dulong|pwa|update> [dossier de captures]
+//   NODE_PATH=$(npm root -g) node tests/app.cjs <phone|desktop|features|share|geo|dulong|pwa|update> [dossier de captures]
 const { chromium } = require('playwright');
 const fs = require('fs'), os = require('os'), path = require('path');
 const [, , name, OUT = os.tmpdir()] = process.argv, URL0 = process.env.APP_URL || 'http://127.0.0.1:8080/';
@@ -80,7 +80,7 @@ const scenarios = {
   },
   async desktop(b) {
     const { p, shot } = await open(b, { ...desktop, geolocation: { latitude: 48.8867, longitude: 2.3431 }, permissions: ['geolocation'] });
-    await p.click('#geoBtn'); await p.waitForTimeout(2500); await shot('01-position');
+    await p.click('#hereBtn'); await p.waitForTimeout(2500); await shot('01-position');
     ok((await p.inputValue('#address')).length > 5, `adresse trouvée : ${await p.inputValue('#address')}`);
     await p.click('#go'); await p.waitForTimeout(900); await p.click('#cancel'); await p.waitForTimeout(600);
     ok(await state(p) === 'setup', 'annulation');
@@ -105,11 +105,38 @@ const scenarios = {
     ok(r.km >= 11.4 && r.km <= 12.6, `sortie autour de ${name} : ${r.km} km, +${r.up} m`);
     ok(await p.isVisible('#pois'), `sur le parcours : ${await text(p, '#pois')}`);
     await p.tap('#pois button:nth-child(2)'); await p.waitForTimeout(300);
-    ok(await p.locator('.pin-poi').count() > 0, `${await p.locator('.pin-poi').count()} repères sur la carte`); await shot('05-eau');
+    ok(await p.locator('.pin-poi').count() > 0, `${await p.locator('.pin-poi').count()} repères sur la carte`); ok(/Affichées sur la carte/.test(await text(p, '#pois')), `état écrit dans le bouton : ${await text(p, '#pois button:nth-child(2)')}`); await shot('05-eau');
+    ok(await p.locator('.pin-poi:not(.small) svg').first().isVisible(), 'icône visible dans le repère');
+    const icon = p.locator('.pin-poi:not(.small)').first(); await icon.click({ force: true }); await p.waitForTimeout(200);
+    ok(/km \d/.test(await p.locator('.pin-poi.open span').textContent()), `repère touché : ${await p.locator('.pin-poi.open span').textContent()}`); await shot('05b-touche');
     await p.tap('#edit'); await p.waitForTimeout(500); ok((await text(p, '#hillPick b')) === name, 'la côte reste choisie'); await p.tap('#hillClear');
     await p.tap('#endBtn'); await p.waitForTimeout(500); await p.fill('#endInput', 'gare du nord paris'); await p.waitForSelector('#endSuggestions li', { timeout: 8000 });
     await p.tap('#endSuggestions li'); await p.waitForTimeout(1500); await shot('06-arrivee');
     r = await generate(p); await shot('07-arrivee-resultat'); ok(r.km >= 11.4 && r.km <= 12.6 && await p.locator('.pin-end').count() === 1, `jusqu’à ${await p.inputValue('#endInput')} : ${r.km} km, +${r.up} m`);
+  },
+  /** Position : refusée, sans réponse, lente au GPS, puis affinée. Il se passe toujours quelque chose de visible. */
+  async geo(b) {
+    const at = (la, lo, accuracy) => `{ coords: { latitude: ${la}, longitude: ${lo}, accuracy: ${accuracy} } }`;
+    const cases = {
+      refus: ['(ok, ko) => setTimeout(() => ko({ code: 1 }), 50)', 1500, ({ toast }) => /bloquée/.test(toast)],
+      muet: ['() => {}', 10500, ({ toast, busy }) => /Pas de réponse/.test(toast) && !busy],
+      lent: [`(ok, ko, o) => setTimeout(() => (o.enableHighAccuracy ? ko({ code: 3 }) : ok(${at(48.8867, 2.3431, 60)})), 300)`, 3000, ({ field, toast }) => /Paris/.test(field) && !toast],
+      affine: [`(ok, ko, o) => setTimeout(() => ok(o.enableHighAccuracy ? ${at(48.886, 2.344, 8)} : ${at(48.89, 2.33, 900)}), o.enableHighAccuracy ? 1500 : 200)`, 5500, ({ field, toast, saved }) => Math.abs(saved.lat - 48.886) < 1e-6 && !toast && /Paris/.test(field)],
+    };
+    // Le bouton de la carte se contente de centrer : le départ ne bouge pas.
+    const o = await open(b, { ...phone, geolocation: { latitude: 48.8867, longitude: 2.3431 }, permissions: ['geolocation'] }, { start: { lat: 48.88487, lng: 2.31655, label: '19 Rue Dulong, Paris' } });
+    await o.p.tap('#geoBtn'); await o.p.waitForTimeout(2200); await o.shot('01-centrer');
+    const me = await o.p.locator('.pin-me').boundingBox(), sheet = await o.p.locator('#sheet').boundingBox();
+    ok(me && Math.abs(me.x + me.width / 2 - 195) < 6 && Math.abs(me.y + me.height / 2 - sheet.y / 2) < 20 && /* la ligne d'état du panneau a pu disparaître entre-temps */ /Dulong/.test(await o.p.inputValue('#address')), 'bouton de la carte : centrée sur moi, départ inchangé');
+    await o.p.tap('#hereBtn'); await o.p.waitForTimeout(2500); await o.shot('02-partir');
+    ok(!/Dulong/.test(await o.p.inputValue('#address')), `bouton de l’adresse : départ à ${await o.p.inputValue('#address')}`);
+    await Promise.all(Object.entries(cases).map(async ([n, [fn, ms, good]]) => {
+      const ctx = await b.newContext({ ...phone, serviceWorkers: 'block' }), p = await ctx.newPage();
+      await p.addInitScript(`navigator.geolocation.getCurrentPosition = ${fn}`);
+      await p.goto(URL0); await ready(p); await p.tap('#hereBtn'); await p.waitForTimeout(ms);
+      const r = await p.evaluate(() => ({ field: document.querySelector('#address').value, toast: document.querySelector('#toast').hidden ? '' : document.querySelector('#toast span').textContent, busy: document.querySelector('#hereBtn').classList.contains('busy'), saved: JSON.parse(localStorage.getItem('dplus-start-v1')) }));
+      ok(good(r), `position ${n} : ${r.toast || r.field}`);
+    }));
   },
   /** Affiche et lien : le parcours reçu est le même, sur un appareil vierge. */
   async share(b) {

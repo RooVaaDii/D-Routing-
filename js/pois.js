@@ -28,22 +28,27 @@ export function poisAlong(r, pois) {
 export function showPois(pois, onChange) {
   list = pois || []; render = onChange; update();
 }
-function update() {
+/** fresh : type qui vient d'être affiché, pour l'animer sur la carte. */
+function update(fresh = null) {
   $('pois').hidden = !list.length;
   for (const b of $('pois').children) {
     const type = b.dataset.poi, n = list.filter((p) => p.type === type).length;
-    b.innerHTML = ICON[type];
-    b.append(type === 'water' ? (n > 1 ? `${n} points d’eau` : n ? '1 point d’eau' : 'Pas d’eau') : n ? `${n} toilettes` : 'Pas de toilettes');
+    const text = document.createElement('span'), title = document.createElement('b'), hint = document.createElement('small');
+    title.textContent = type === 'water' ? (n > 1 ? `${n} points d’eau` : n ? '1 point d’eau' : 'Pas d’eau') : n ? `${n} toilettes` : 'Pas de toilettes';
+    hint.textContent = !n ? 'le long du parcours' : shown[type] ? 'Affichés sur la carte' : 'Voir sur la carte';
+    if (n && type === 'wc' && shown.wc) hint.textContent = 'Affichées sur la carte';
+    text.append(title, hint);
+    b.innerHTML = ICON[type]; b.append(text);
     b.disabled = !n;
     b.setAttribute('aria-pressed', String(!!n && shown[type]));
   }
   const first = shown.water && list.find((p) => p.type === 'water');
   $('poiNote').hidden = !first;
   if (first) $('poiNote').textContent = `Premier point d’eau au km ${fmtKm(first.at)}. Certaines fontaines sont coupées l’hiver.`;
-  render(list.filter((p) => shown[p.type]).map((p) => ({ ...p, icon: ICON[p.type] })));
+  render(list.filter((p) => shown[p.type]).map((p) => ({ ...p, icon: ICON[p.type], label: `${p.type === 'water' ? 'Eau' : 'Toilettes'}, km ${fmtKm(p.at)}` })), fresh);
 }
 $('pois').addEventListener('click', (e) => {
   const type = e.target.closest('button')?.dataset.poi;
   if (!type) return;
-  shown[type] = !shown[type]; store.set(KEY, shown); update();
+  shown[type] = !shown[type]; store.set(KEY, shown); update(shown[type] ? type : null);
 });

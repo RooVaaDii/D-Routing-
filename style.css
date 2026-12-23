@@ -91,6 +91,9 @@ small { font-size: 13px; color: var(--sub); }
 .text-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 600; font-size: 14.5px; }
 
 /* --- Départ -------------------------------------------------------------------------------- */
+.from { display: flex; gap: var(--gap); } .from .address { flex: 1; min-width: 0; }
+.here { flex: none; width: 48px; height: 48px; display: grid; place-items: center; background: var(--soft); }
+.here:active { background: var(--ink); color: #fff; }
 .address { position: relative; }
 /* 16 px au moins : en dessous, Safari zoome sur la page quand on touche le champ */
 .address input { width: 100%; height: 48px; font-size: 16px; border: none; background: var(--soft); padding: 0 44px 0 14px;
@@ -141,7 +144,8 @@ small { font-size: 13px; color: var(--sub); }
 input[type=range] { -webkit-appearance: none; appearance: none; display: block; position: absolute; left: -22px; top: 0; width: calc(100% + 44px); height: 44px; background: none; touch-action: pan-y; cursor: pointer; }
 input[type=range]::-webkit-slider-runnable-track { height: 44px; background: none; }
 input[type=range]::-moz-range-track { height: 44px; background: none; }
-input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 44px; height: 44px; border: none; background: var(--needle) 50% 0 / 11px 36px no-repeat; }
+/* iOS ajoute sa propre ombre et ses arrondis au bouton : on les retire explicitement */
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 44px; height: 44px; border: none; border-radius: 0; box-shadow: none !important; background: var(--needle) 50% 0 / 11px 36px no-repeat; }
 input[type=range]::-moz-range-thumb { width: 44px; height: 44px; border: none; border-radius: 0; background: var(--needle) 50% 0 / 11px 36px no-repeat; }
 input[type=range]:focus-visible { outline: none; } input[type=range]:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--ink); outline-offset: -4px; }
 
@@ -230,7 +234,9 @@ h2 { font-size: 18px; font-weight: 800; font-stretch: 112%; letter-spacing: -.01
 
 /* Points d'eau et toilettes : chaque bouton affiche ou masque ses repères */
 .pois { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap); margin-top: 14px; }
-.pois button { min-height: 44px; padding: 0 12px; display: flex; align-items: center; gap: 9px; background: var(--soft); font-size: 14px; font-weight: 600; text-align: left; }
+.pois button { min-height: 54px; padding: 0 12px; display: flex; align-items: center; gap: 10px; background: var(--soft); text-align: left; }
+.pois b { display: block; font-size: 14.5px; font-weight: 700; line-height: 1.25; } .pois small { display: block; font-size: 12.5px; line-height: 1.25; } .pois svg { flex: none; }
+.pois button[aria-pressed=true] small { color: rgba(255,255,255,.72); }
 .pois button[aria-pressed=true] { background: var(--ink); color: #fff; }
 .pois button:disabled { color: var(--sub); background: var(--soft); cursor: default; }
 .pois button:only-of-type { grid-column: 1 / -1; }
@@ -253,10 +259,14 @@ h2 { font-size: 18px; font-weight: 800; font-stretch: 112%; letter-spacing: -.01
 .pin-start::after { content: ""; position: absolute; inset: -4px; border: 2px solid var(--ink); opacity: 0; pointer-events: none; }
 .pin-end { width: 21px; height: 21px; background: #fff; border: 5px solid var(--ink); outline: 3px solid #fff; box-shadow: 0 1px 8px rgba(17,18,20,.5); cursor: grab; }
 .pin-end::before { content: ""; position: absolute; inset: -16px; }
-.pin-poi { width: 20px; height: 20px; display: grid; place-items: center; background: var(--ink); color: #fff; outline: 1.5px solid #fff; pointer-events: none; transition: width .2s, height .2s; }
-/* Vue d'ensemble : de simples points, pour ne pas cacher le tracé ; les icônes viennent en s'approchant */
-.far .pin-poi { width: 6px; height: 6px; } .far .pin-poi svg { display: none; }
-.far .pin-poi.wc { background: #fff; box-shadow: inset 0 0 0 1.5px var(--ink); }
+.pin-poi { width: 20px; height: 20px; display: grid; place-items: center; background: var(--ink); color: #fff; outline: 1.5px solid #fff; cursor: pointer; z-index: 1; }
+.pin-poi::before { content: ""; position: absolute; inset: -8px; } /* zone de toucher */
+.pin-poi.wc { background: #fff; color: var(--ink); outline: 1.5px solid var(--ink); }
+.pin-poi.small:not(.open) { width: 7px; height: 7px; z-index: 0; } .pin-poi.small:not(.open) svg { display: none; }
+.pin-poi span { display: none; position: absolute; left: 50%; bottom: calc(100% + 5px); transform: translateX(-50%); background: var(--ink); color: #fff; font: 700 13px/1 var(--font); padding: 7px 9px; white-space: nowrap; }
+.pin-poi.open { z-index: 4; } .pin-poi.open span { display: block; }
+.pin-poi.fresh svg { animation: poi-in .45s var(--ease); }
+@keyframes poi-in { from { transform: scale(0); } 60% { transform: scale(1.5); } }
 .pin-poi svg { width: 13px; height: 13px; }
 .pin-start.drop { animation: drop .45s var(--ease); }
 .searching .pin-start::after { animation: ring 2s infinite cubic-bezier(.2,.5,.4,1); }
@@ -273,7 +283,7 @@ h2 { font-size: 18px; font-weight: 800; font-stretch: 112%; letter-spacing: -.01
 .geo-btn { position: fixed; z-index: 5; right: 16px; top: 16px; width: 48px; height: 48px; background: var(--bg); display: grid; place-items: center;
   box-shadow: 0 1px 2px rgba(17,18,20,.06), 0 4px 16px rgba(17,18,20,.16); transition: transform .16s var(--ease), opacity .25s; }
 .geo-btn:active { transform: scale(.92); }
-.geo-btn.busy svg { animation: blink 1s infinite alternate ease-in-out; }
+.busy svg { animation: blink 1s infinite alternate ease-in-out; }
 @keyframes blink { to { opacity: .25; } }
 .searching .geo-btn { opacity: 0; pointer-events: none; }
 

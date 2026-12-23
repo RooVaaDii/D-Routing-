@@ -2,7 +2,8 @@
 // la carte (géré par js/app.js). Services libres et sans clé :
 // - Géoplateforme (IGN / Base adresse nationale) en France, qui autorise la saisie assistée ;
 // - Nominatim (OpenStreetMap) ailleurs, seulement sur validation, comme le demandent ses règles.
-import { $ } from './util.js';
+import { $, toast } from './util.js';
+import { diag } from './diag.js';
 import { setTyping } from './sheet.js';
 
 const GEOPF = 'https://data.geopf.fr/geocodage';
@@ -122,16 +123,44 @@ export function placeField(ids, { onPick, onClear }) {
   return { setLabel };
 }
 
-/** Position GPS du téléphone. */
-export function locate(pick) {
-  const btn = $('geoBtn');
-  if (!navigator.geolocation) return say('La localisation n’est pas disponible sur cet appareil.', true);
+/** Où débloquer la position, selon l'appareil : un refus passé ne se redemande pas tout seul. */
+function unblock() {
+  const ua = navigator.userAgent;
+  if (!/iPhone|iPad|iPod/.test(ua)) return 'Localisation bloquée pour ce site. Autorise-la avec l’icône à gauche de l’adresse, puis réessaie.';
+  const where = /CriOS/.test(ua) ? 'Chrome' : /FxiOS/.test(ua) ? 'Firefox' : 'Sites web Safari';
+  return `Localisation bloquée. Dans Réglages, Confidentialité et sécurité, Service de localisation, ${where} : choisis « Lorsque l’app est active », puis recharge la page.`;
+}
+
+/**
+ * Position du téléphone. Deux demandes en parallèle : une rapide (Wi-Fi, antennes), qui place le
+ * point tout de suite, et une précise (GPS), qui le corrige ensuite. btn : bouton touché, il clignote
+ * pendant l'attente. onPick(lieu, { refine }).
+ */
+export function locate(btn, onPick) {
+  const tell = (msg) => toast(msg, { ms: 12000 });
+  if (btn.classList.contains('busy')) return;
+  if (!navigator.geolocation) return tell('Ce navigateur ne donne pas la position. Touche la carte pour placer le départ.');
   btn.classList.add('busy');
-  navigator.geolocation.getCurrentPosition(
-    (p) => { btn.classList.remove('busy'); pick({ lat: p.coords.latitude, lng: p.coords.longitude, me: true }); },
-    (err) => {
-      btn.classList.remove('busy');
-      say(err.code === 1 ? 'Localisation refusée. Autorise-la dans les réglages, ou touche la carte.' : 'Position introuvable pour le moment. Réessaie, ou touche la carte.', true);
-    },
-    { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
+  let got = null, failed = 0, denied = false;
+  const stop = () => { btn.classList.remove('busy'); clearTimeout(silent); };
+  // Le délai du navigateur ne compte pas tant qu'il attend une autorisation : certains (pages ouvertes
+  // dans une autre appli) ne posent jamais la question. Une réponse tardive reste acceptée.
+  const silent = setTimeout(() => { btn.classList.remove('busy'); tell('Pas de réponse pour ta position. Accepte la demande si elle s’affiche ; sinon, ouvre la page dans Safari ou touche la carte.'); }, 9000);
+  const ok = ({ coords: c }) => {
+    const first = !got;
+    if (!first && c.accuracy >= got.accuracy * 0.7) return;
+    got = c; stop();
+    onPick({ lat: c.latitude, lng: c.longitude, me: true }, { refine: !first });
+    // On ne s'en plaint que si la position précise n'arrive pas dans la foulée.
+    if (c.accuracy > 500) setTimeout(() => { if (got === c) tell(`Position approximative, à ${c.accuracy > 950 ? `${Math.round(c.accuracy / 1000)} km` : `${Math.round(c.accuracy / 100) * 100} m`} près.`); }, 4000);
+  };
+  const ko = (e) => {
+    denied ||= e.code === 1;
+    diag.log(`position : erreur ${e.code} ${e.message || ''}`);
+    if (++failed < 2 || got) return;
+    stop();
+    tell(denied ? unblock() : 'Position introuvable pour le moment. Réessaie dehors, ou touche la carte.');
+  };
+  navigator.geolocation.getCurrentPosition(ok, ko, { enableHighAccuracy: false, timeout: 10000, maximumAge: 120000 });
+  navigator.geolocation.getCurrentPosition(ok, ko, { enableHighAccuracy: true, timeout: 25000, maximumAge: 10000 });
 }

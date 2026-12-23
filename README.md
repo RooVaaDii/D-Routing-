@@ -90,5 +90,5 @@ node tests/goal.mjs                      # objectif dénivelé, relief synthéti
 node tests/places.mjs dulong             # réglages respectés sur un vrai terrain (dulong, montmartre, montmorency, lyon, brest)
 node tests/features.mjs lyon             # côte imposée, arrivée ailleurs, tunnels
 node tests/bench.mjs                     # qualité et vitesse de la recherche
-NODE_PATH=$(npm root -g) node tests/app.cjs phone <dossier>   # l'appli dans Chromium : phone, desktop, features, share, dulong, pwa, update
+NODE_PATH=$(npm root -g) node tests/app.cjs phone <dossier>   # l'appli dans Chromium : phone, desktop, features, share, geo, dulong, pwa, update
 ```

@@ -85,8 +85,8 @@
 
   <main id="map" aria-label="Carte"></main>
 
-  <button id="geoBtn" class="geo-btn" type="button" aria-label="Partir de ma position">
-    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3.6 11.4 20.4 3.6l-7.8 16.8-1.9-7.1z" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+  <button id="geoBtn" class="geo-btn" type="button" aria-label="Centrer la carte sur ma position">
+    <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 1.5v5M12 17.5v5M1.5 12h5M17.5 12h5" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="6.6" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2.4" fill="currentColor"/></svg>
   </button>
 
   <aside id="sheet" data-state="setup" aria-label="Parcours">
@@ -99,11 +99,14 @@
     <div class="views">
       <!-- 1. Réglages ------------------------------------------------------>
       <section class="view" id="view-setup"><div class="inner">
+        <div class="from">
         <form id="addressForm" class="address" autocomplete="off" role="search">
           <input id="address" type="text" inputmode="search" enterkeyhint="search" placeholder="Adresse, lieu ou ville de départ" aria-label="Départ"
             role="combobox" aria-expanded="false" aria-controls="suggestions" aria-autocomplete="list" autocapitalize="off" spellcheck="false">
           <button type="button" id="clear" class="clear" aria-label="Effacer" hidden><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="m3 3 10 10M13 3 3 13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
         </form>
+          <button type="button" id="hereBtn" class="here" aria-label="Partir de ma position"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3.6 11.4 20.4 3.6l-7.8 16.8-1.9-7.1z" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></button>
+        </div>
         <ul id="suggestions" class="suggestions" role="listbox" aria-label="Lieux proposés" hidden></ul>
         <form id="endForm" class="address" autocomplete="off" role="search" hidden>
           <input id="endInput" type="text" inputmode="search" enterkeyhint="search" placeholder="Arrivée : adresse, lieu ou point sur la carte" aria-label="Arrivée"

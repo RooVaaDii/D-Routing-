@@ -24,7 +24,7 @@ class Anim {
 
 // --- Shaders ---------------------------------------------------------------------------------
 
-const HEAD = '#version 300 es\nprecision highp float;\n';
+const HEAD = '#version 300 es\nprecision highp float;\nprecision highp sampler2D;\n';
 
 // Carré couvrant la zone, en mètres.
 const QUAD_VS = `${HEAD}
@@ -39,16 +39,23 @@ const GROUND_FS = `${HEAD}
 uniform sampler2D u_dem; uniform vec4 u_rect; uniform vec2 u_size;
 uniform float u_radius, u_reveal, u_alpha, u_step, u_ppm, u_range, u_dpr; uniform vec3 u_ink;
 in vec2 v_p; out vec4 o;
-// Interpolation bicubique (B-spline) en 4 lectures : courbes lisses, sans facettes.
-float dem(vec2 p) {
-  vec2 uv = (p - u_rect.xy) / u_rect.zw * u_size - 0.5, i = floor(uv), f = uv - i, g = 1.0 - f;
-  vec2 w0 = g*g*g, w1 = 4.0 - 6.0*f*f + 3.0*f*f*f, w2 = 4.0 - 6.0*g*g + 3.0*g*g*g, w3 = f*f*f;
-  vec2 s0 = w0 + w1, s1 = w2 + w3, a = (i - 0.5 + w1 / s0) / u_size, b = (i + 1.5 + w3 / s1) / u_size;
-  return (s0.y * (s0.x * texture(u_dem, a).r + s1.x * texture(u_dem, vec2(b.x, a.y)).r)
-        + s1.y * (s0.x * texture(u_dem, vec2(a.x, b.y)).r + s1.x * texture(u_dem, b).r)) / 36.0;
+// Altitude (x) et pente vers l'est et le sud (yz), par B-spline cubique sur 4 × 4 cases lues en pleine
+// précision : le filtrage du GPU arrondit à quelques centimètres près, et les courbes trembleraient de près.
+vec3 dem(vec2 p) {
+  vec2 cell = u_rect.zw / u_size, uv = (p - u_rect.xy) / cell - 0.5, i = floor(uv), f = uv - i, g = 1.0 - f;
+  vec2 w[4] = vec2[4](g*g*g / 6.0, (4.0 - 6.0*f*f + 3.0*f*f*f) / 6.0, (4.0 - 6.0*g*g + 3.0*g*g*g) / 6.0, f*f*f / 6.0);
+  vec2 d[4] = vec2[4](-g*g * 0.5, (3.0*f*f - 4.0*f) * 0.5, (4.0*g - 3.0*g*g) * 0.5, f*f * 0.5);
+  ivec2 o = ivec2(i) - 1, top = ivec2(u_size) - 1;
+  vec3 s = vec3(0.0);
+  for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) {
+    float h = texelFetch(u_dem, clamp(o + ivec2(x, y), ivec2(0), top), 0).r;
+    s += h * vec3(w[x].x * w[y].y, d[x].x * w[y].y, w[x].x * d[y].y);
+  }
+  return vec3(s.x, s.yz / cell);
 }
-float line(float h, float every, float px) {
-  float f = h / every, w = max(fwidth(f), 1e-5);
+// perPx : dénivelé d'un pixel au suivant
+float line(float h, float perPx, float every, float px) {
+  float f = h / every, w = max(perPx / every, 1e-5);
   float d = abs(fract(f - 0.5) - 0.5) / w;
   return (1.0 - smoothstep(px * 0.5, px * 0.5 + 1.0, d)) * (1.0 - smoothstep(0.25, 0.6, w));
 }
@@ -59,11 +66,12 @@ void main() {
   float mask = edge * (1.0 - smoothstep(u_reveal - soft, u_reveal, d));
   float front = u_reveal < u_radius ? exp(-pow((d - u_reveal) * u_ppm / 5.0, 2.0)) * edge * 0.35 : 0.0;
   if (mask + front <= 0.002) { o = vec4(0.0); return; }
-  float h = dem(v_p), e = 14.0;
-  vec2 n = vec2(dem(v_p + vec2(e, 0.0)) - h, dem(v_p + vec2(0.0, e)) - h) / e;
+  vec3 t = dem(v_p);
+  float h = t.x, perPx = length(t.yz) / u_ppm;
+  vec2 n = t.yz;
   float shade = clamp(dot(n, vec2(0.7071)) * 1.6, 0.0, 0.5);          // versants à l'ombre (lumière au nord-ouest)
   float slope = smoothstep(0.004, 0.03, length(n));                    // terrain plat : courbes presque effacées (bruit)
-  float a = (line(h, u_step, 1.0 * u_dpr) * 0.20 + line(h, u_step * 5.0, 1.5 * u_dpr) * 0.22) * mix(0.15, 1.0, slope);
+  float a = (line(h, perPx, u_step, 1.0 * u_dpr) * 0.20 + line(h, perPx, u_step * 5.0, 1.5 * u_dpr) * 0.22) * mix(0.15, 1.0, slope);
   a = a + shade * 0.34 + 0.07 * h / u_range;
   a = (min(a, 0.6) * mask + front) * u_alpha;
   o = vec4(u_ink * a, a);
@@ -296,7 +304,7 @@ export class Scene {
     if (g.dirty) {
       this.tex ||= gl.createTexture();
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tex);
-      this._upload(gl, gl.R16F, r.w, r.h, r.data, gl.LINEAR);
+      this._upload(gl, gl.R32F, r.w, r.h, r.data, gl.NEAREST);
       g.dirty = false;
     }
     const v = this._view(gl), { p, u } = this.pGround;

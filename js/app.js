@@ -38,8 +38,6 @@ const mapReady = new Promise((resolve) => map.once('style.load', () => {
   resolve();
 }));
 
-const far = () => map.getContainer().classList.toggle('far', map.getZoom() < 14);
-map.on('zoom', far); far();
 const pin = (cls) => Object.assign(document.createElement('div'), { className: cls });
 const startEl = pin('pin-start');
 const startMarker = new maplibregl.Marker({ element: startEl, draggable: true });
@@ -127,7 +125,7 @@ async function setStart({ lat, lng, label = null, me = false }, { fly = true } =
   if (getState() !== 'setup') { clearRoutes(); clearHills(); setState('setup'); }
   startMarker.setLngLat([lng, lat]).addTo(map);
   startEl.classList.remove('drop'); void startEl.offsetWidth; startEl.classList.add('drop');
-  if (me) meMarker.setLngLat([lng, lat]).addTo(map); else meMarker.remove();
+  if (me) meMarker.setLngLat([lng, lat]).addTo(map);
   if (fly) flyTo([lng, lat], Math.max(map.getZoom(), 14.5));
   $('go').setAttribute('aria-disabled', 'false');
   $('lastRoute').hidden = true;
@@ -140,7 +138,20 @@ async function setStart({ lat, lng, label = null, me = false }, { fly = true } =
   if (found && start === mine) { start.label = found; startField.setLabel(found); store.set(START, start); }
 }
 startMarker.on('dragend', () => { const { lat, lng } = startMarker.getLngLat(); setStart({ lat, lng }, { fly: false }); });
-$('geoBtn').onclick = () => locate(setStart);
+// À côté de l'adresse : partir de ma position. Sur la carte : s'y centrer, sans toucher au départ.
+$('hereBtn').onclick = () => {
+  let placed = null;
+  locate($('hereBtn'), (spot, { refine }) => {
+    // La position précise arrive après coup : elle ne remplace que le point approximatif, sans rien interrompre.
+    if (refine && (start !== placed || getState() !== 'setup')) return;
+    setStart(spot, { fly: !refine });
+    placed = start;
+  });
+};
+$('geoBtn').onclick = () => locate($('geoBtn'), ({ lat, lng }, { refine }) => {
+  meMarker.setLngLat([lng, lat]).addTo(map);
+  if (!refine) flyTo([lng, lat], Math.max(map.getZoom(), 15));
+});
 
 /** Ouvre le champ d'arrivée : tant qu'elle n'est pas placée, toucher la carte la pose. */
 function askEnd(open) {
@@ -232,9 +243,16 @@ onTerrain((phase, m) => {
 });
 
 let preloadTimer = 0;
+const READY = 'Terrain prêt.';
+/** La ligne d'état reste toujours occupée : si elle apparaissait et disparaissait, les boutons bougeraient sous le doigt. */
 function preload() {
   clearTimeout(preloadTimer);
   if (!start) return;
+  try {
+    const z = zone(), ready = isReady(z.center, z.radius);
+    if (getState() === 'setup') status(ready ? READY : 'Préparation du terrain…');
+    if (ready) return;
+  } catch (e) { return status(e.message, true); }
   preloadTimer = setTimeout(async () => {
     if (getState() !== 'setup') return;
     try {
@@ -243,7 +261,7 @@ function preload() {
       await mapReady;
       await ensureTerrain(z.center, z.radius);
       if (getState() !== 'setup') return;
-      status(); progress(null);
+      status(READY); progress(null);
       await wait(ms(900));
       if (getState() === 'setup') scene?.settle();
     } catch (e) {
@@ -440,13 +458,32 @@ async function showRoute(i) {
     return new maplibregl.Marker({ element: el, anchor: 'bottom', offset: [0, -8] }).setLngLat([c.top[1], c.top[0]]).addTo(map);
   });
 }
-function drawPois(list) {
+function drawPois(list, fresh) {
   for (const m of poiMarkers) m.remove();
   poiMarkers = getState() === 'result' ? list.map((p) => {
-    const el = pin(`pin-poi ${p.type}`); el.innerHTML = p.icon;
+    const el = pin(`pin-poi ${p.type}`), tag = document.createElement('span');
+    el.innerHTML = p.icon; tag.textContent = p.label; el.append(tag);
+    if (p.type === fresh) el.classList.add('fresh');
+    el.onclick = (e) => {
+      e.stopPropagation(); // ne change pas de variante
+      const open = !el.classList.contains('open');
+      for (const m of poiMarkers) m.getElement().classList.remove('open');
+      el.classList.toggle('open', open);
+    };
     return new maplibregl.Marker({ element: el }).setLngLat([p.lon, p.lat]).addTo(map);
   }) : [];
+  spread();
 }
+/** Icône quand il y a la place à l'écran, simple point quand elle en recouvrirait une autre. */
+function spread() {
+  const kept = [];
+  for (const m of poiMarkers) {
+    const p = map.project(m.getLngLat()), free = kept.every((q) => Math.hypot(q.x - p.x, q.y - p.y) > 46);
+    if (free) kept.push(p);
+    m.getElement().classList.toggle('small', !free);
+  }
+}
+map.on('zoomend', spread);
 const frameRoute = (t) => { const r = currentRoute(); layout(); if (r) map.fitBounds(boundsOf(r), { padding: padding(34), duration: t, maxZoom: 16.5 }); };
 
 initResults({ colors: { ...T, rule: '#E6E6E9' }, onShow: showRoute, onHover: moveCursor });
@@ -484,7 +521,8 @@ async function openHills() {
     const all = { lat: hills.flatMap((h) => [...h.lat, start.lat]), lon: hills.flatMap((h) => [...h.lon, start.lng]) };
     map.fitBounds(boundsOf(all), { padding: padding(24), duration: ms(800) });
   } catch (e) {
-    if (off() || e.name === 'AbortError') return;
+    if (off()) return;
+    if (e.name === 'AbortError') return backToSetup();
     progress(null); setState('setup');
     status(navigator.onLine ? e.message : 'Pas de connexion : ce terrain n’est pas encore dans le téléphone.', true);
   }
@@ -516,7 +554,8 @@ function backToSetup(message = '') {
   run++;
   clearRoutes(); clearHills(); clearSearch(ms(250)); progress(null);
   scene?.settle(ms(400));
-  setState('setup'); status(message);
+  setState('setup');
+  if (message) status(message); else preload();
   if (start) flyTo([start.lng, start.lat], 14.5, 600);
 }
 $('go').onclick = generate;
