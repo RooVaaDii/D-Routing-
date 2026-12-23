@@ -44,8 +44,8 @@ export function inviteInstall() {
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
   if (!prompt && !ios) return;
   $('install').querySelector('p').innerHTML = ios
-    ? `Garde D+ Routing sur ton écran d’accueil : touche Partager ${SHARE} puis « Sur l’écran d’accueil ».`
-    : 'Installe D+ Routing : elle s’ouvre en plein écran et démarre plus vite.';
+    ? `Garde Dré sur ton écran d’accueil : touche Partager ${SHARE} puis « Sur l’écran d’accueil ».`
+    : 'Installe Dré : l’appli s’ouvre en plein écran et démarre plus vite.';
   $('installGo').hidden = !prompt;
   $('install').hidden = false;
 }

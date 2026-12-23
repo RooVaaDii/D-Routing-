@@ -7,7 +7,7 @@ export function toGpx(route, name = 'Parcours D+') {
     pts.push(`      <trkpt lat="${route.lat[i].toFixed(6)}" lon="${route.lon[i].toFixed(6)}"><ele>${route.ele[i].toFixed(1)}</ele></trkpt>`);
   }
   return `<?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" creator="D+ Routing (OpenStreetMap)" xmlns="http://www.topografix.com/GPX/1/1">
+<gpx version="1.1" creator="Dré (OpenStreetMap)" xmlns="http://www.topografix.com/GPX/1/1">
   <metadata><name>${esc(name)}</name></metadata>
   <trk>
     <name>${esc(name)}</name>

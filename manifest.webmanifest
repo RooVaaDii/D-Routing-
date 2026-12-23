@@ -1,7 +1,7 @@
 {
-  "name": "D+ Routing",
-  "short_name": "D+ Routing",
-  "description": "Des parcours de course à pied qui cherchent le dénivelé, autour de n'importe quel départ.",
+  "name": "Dré",
+  "short_name": "Dré",
+  "description": "Tout droit dans la pente : des parcours de course à pied qui cherchent le dénivelé, d'où que tu partes.",
   "lang": "fr",
   "id": "./",
   "start_url": "./",

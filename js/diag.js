@@ -70,7 +70,7 @@ async function refreshSw() {
 }
 
 const fullText = () => [
-  'D+ Routing — diagnostic', location.href, sw, `mémoire : ${diag.memory()}`, '',
+  'Dré, diagnostic', location.href, sw, `mémoire : ${diag.memory()}`, '',
   '— Cette session —', ...lines, '',
   ...(previous.length ? ['— Session précédente —', ...previous] : []),
 ].join('\n');

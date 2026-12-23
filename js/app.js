@@ -382,7 +382,7 @@ if (start) {
   status('Touche la carte pour placer le départ, ou cherche une adresse.');
 }
 // L'écran de lancement s'efface quand la carte est prête (ou au bout de 3 s sur un réseau lent).
-Promise.race([Promise.all([mapReady, document.fonts.ready, wait(ms(1100))]), wait(3000)]).then(() => {
+Promise.race([Promise.all([mapReady, document.fonts.ready, wait(ms(1500))]), wait(3000)]).then(() => {
   $('launch').classList.add('done');
   diag.log(`prête en ${Math.round(performance.now())} ms`);
 });

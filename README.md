@@ -1,4 +1,6 @@
-# D+ Routing
+# Dré
+
+« Dré dans l'pentu », en Savoie : tout droit dans la pente.
 
 Application web qui génère des parcours de course à pied autour d'un point de départ en **maximisant le dénivelé positif**.
 
@@ -68,7 +70,7 @@ python3 -m http.server 8080
 node tools/release.mjs      # avant chaque publication
 ```
 
-`tools/release.mjs` inscrit une nouvelle version dans `sw.js`. **Sans lui, les appareils qui ont déjà ouvert l'appli gardent l'ancienne version.** `--check` vérifie qu'il n'a pas été oublié. `tools/icons.cjs` régénère icônes et écrans de lancement (seulement si le dessin change).
+`tools/release.mjs` inscrit une nouvelle version dans `sw.js`. **Sans lui, les appareils qui ont déjà ouvert l'appli gardent l'ancienne version.** `--check` vérifie qu'il n'a pas été oublié. `tools/icons.cjs` régénère icônes, écrans de lancement et logo d'`index.html` à partir de `tools/logo.cjs` (seulement si le dessin change). Le dépôt et l'adresse gardent l'ancien nom, D-Routing, pour ne pas casser les applis installées ; les clés de stockage `dplus-*` aussi.
 
 ## Tests
 

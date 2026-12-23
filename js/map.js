@@ -40,7 +40,7 @@ export function baseStyle(t = tokens()) {
   const v = (id, layer) => ({ id, source: 'ofm', ...layer });
   return {
     version: 8,
-    name: 'D+ Routing',
+    name: 'Dré',
     glyphs: `${OFM}/fonts/{fontstack}/{range}.pbf`,
     sources: {
       ofm: { type: 'vector', url: `${OFM}/planet` },

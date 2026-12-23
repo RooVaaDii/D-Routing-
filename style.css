@@ -1,4 +1,4 @@
-/* D+ Routing : blanc, encre, une seule couleur d'accent.
+/* Dré : blanc, encre, une seule couleur d'accent.
    La carte occupe tout ; les réglages et le résultat vivent dans une feuille : en bas sur
    téléphone (on la tire au doigt), à gauche sur grand écran. */
 
@@ -56,8 +56,8 @@ small { font-size: 13px; color: var(--sub); }
   box-shadow: 0 1px 2px rgba(17,18,20,.06), 0 8px 32px rgba(17,18,20,.12); }
 .grab { flex: none; padding: 18px 20px 4px; }
 .handle { display: none; }
-.wordmark { font-stretch: 118%; font-weight: 800; font-size: 17px; letter-spacing: -.01em; }
-.wordmark b { color: var(--accent); }
+.wordmark { display: flex; align-items: flex-end; gap: 9px; color: var(--ink); }
+.wordmark svg { display: block; height: 25px; } .wordmark svg:first-child { height: 30px; margin-bottom: -2px; }
 .views { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .view { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .view.enter > .inner { animation: view-in .28s ease both; }

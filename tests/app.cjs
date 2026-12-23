@@ -104,10 +104,10 @@ const scenarios = {
     await p.goto(url); await p.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 20000 });
     await p.reload(); await ready(p); await p.touchscreen.tap(200, 100); // appli en cours d'utilisation
     const edit = (f, a, z) => fs.writeFileSync(path.join(dir, f), fs.readFileSync(path.join(dir, f), 'utf8').replace(a, z));
-    edit('index.html', '<title>D+ Routing', '<title>Version 2'); edit('sw.js', /VERSION = '\w+'/, "VERSION = 'v2'");
+    edit('index.html', '<title>Dré', '<title>Version 2'); edit('sw.js', /VERSION = '\w+'/, "VERSION = 'v2'");
     await p.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r.update()));
     await p.waitForSelector('#toast:not([hidden])', { timeout: 15000 }); await p.screenshot({ path: path.join(OUT, 'update-01.png') });
-    ok(await p.title() === 'D+ Routing', 'la version ouverte ne change pas sans accord');
+    ok(await p.title() === 'Dré', 'la version ouverte ne change pas sans accord');
     await p.tap('#toast button'); await p.waitForFunction(() => document.title === 'Version 2', null, { timeout: 10000 });
     ok(true, `mise à jour appliquée ; caches : ${await p.evaluate(() => caches.keys().then((k) => k.join(', ')))}`);
     srv.close(); fs.rmSync(dir, { recursive: true });

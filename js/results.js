@@ -87,7 +87,7 @@ $('gpx').onclick = () => {
   if (!r) return;
   const label = r.kind === 'repeat' ? `Côte x${r.climb.reps}` : r.kind === 'circuit' ? `Côtes x${r.circuit[0].reps}` : 'Boucle';
   const name = `${label} ${fmtKm(r.distance)} km +${fmtInt(r.up)} m`;
-  const file = `dplus-${label.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-')}-${(r.distance / 1000).toFixed(1)}km-${Math.round(r.up)}m.gpx`;
+  const file = `dre-${label.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-')}-${(r.distance / 1000).toFixed(1)}km-${Math.round(r.up)}m.gpx`;
   saveFile(toGpx(r, name), file);
 };
 

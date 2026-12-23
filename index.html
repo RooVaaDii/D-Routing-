@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>D+ Routing</title>
-  <meta name="description" content="Des parcours de course à pied qui cherchent le dénivelé, autour de n'importe quel départ.">
+  <title>Dré</title>
+  <meta name="description" content="Tout droit dans la pente : des parcours de course à pied qui cherchent le dénivelé, d'où que tu partes.">
   <meta name="theme-color" content="#F6F6F4">
 
   <!-- Installation (PWA) -->
@@ -14,7 +14,7 @@
   <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="D+ Routing">
+  <meta name="apple-mobile-web-app-title" content="Dré">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <!-- splash:début (généré par tools/icons.cjs) -->
   <link rel="apple-touch-startup-image" href="assets/splash/375x667@2.png" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
@@ -40,35 +40,45 @@
   <style>
     html { background: #F6F6F4; }
     body { margin: 0; }
-    #launch { position: fixed; inset: 0; z-index: 3000; display: grid; place-items: center; background: #F6F6F4;
-      transition: opacity .45s ease .1s, visibility 0s .55s; }
-    #launch svg { width: 132px; height: 132px; overflow: visible; }
-    #launch path { fill: none; stroke: #111214; stroke-width: 18; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1;
-      transform-origin: 256px 256px; animation: launch-draw 1s cubic-bezier(.5,0,.2,1) forwards; transition: transform .55s cubic-bezier(.4,0,.2,1), opacity .4s; }
-    #launch path:nth-child(2) { animation-delay: .1s; }
-    #launch path:nth-child(3) { animation-delay: .2s; }
-    #launch .plus { stroke: #FF4D17; stroke-width: 24; stroke-linejoin: miter; animation: launch-plus .45s .6s cubic-bezier(.2,1.4,.4,1) both; stroke-dasharray: none; }
-    #launch.done { opacity: 0; visibility: hidden; pointer-events: none; }
-    #launch.done path:nth-child(1) { transform: scale(3.4); }
-    #launch.done path:nth-child(2) { transform: scale(2.7); }
-    #launch.done path:nth-child(3) { transform: scale(2.1); }
-    @keyframes launch-draw { to { stroke-dashoffset: 0; } }
-    @keyframes launch-plus { from { transform: scale(0); } to { transform: scale(1); } }
+    /* Le galet se fend dans la pente, la tranche glisse et devient l'accent du « é » ; puis l'écran
+       entier s'ouvre le long de la même coupe et découvre la carte. */
+    #launch { --m: 112px; --cut: calc(var(--m) * -.1625); --line: 70.02vw; /* fente du symbole ; demi-largeur d'un volet × tan 35° */
+      position: fixed; inset: 0; z-index: 3000; background: #F6F6F4; overflow: hidden; }
+    #launch .half { position: absolute; inset: -70vw -50vw; /* déborde de l'écran : aucun bord droit visible pendant le glissement */ background: #F6F6F4; }
+    #launch .up { clip-path: polygon(0 0, 100% 0, 100% calc(50% + var(--cut) - var(--line)), 0 calc(50% + var(--cut) + var(--line))); }
+    #launch .down { clip-path: polygon(0 calc(50% + var(--cut) + var(--line)), 100% calc(50% + var(--cut) - var(--line)), 100% 100%, 0 100%); }
+    #launch .mark { position: absolute; left: 50%; top: 50%; width: var(--m); height: var(--m); margin: calc(var(--m) / -2); overflow: visible; }
+    #launch .body { fill: #111214; }
+    #launch .whole { fill: #111214; animation: launch-notch .01s .32s forwards; } /* galet encore entier, comme sur l'image de lancement iOS */
+    #launch .fill { fill: #111214; animation: launch-notch .01s .62s forwards; }
+    #launch .cap { fill: #111214; transform: translateX(54.4px); animation: launch-cap .5s .3s cubic-bezier(.7,0,.15,1) both; }
+    #launch .name { position: absolute; left: 50%; top: calc(50% + var(--m) * .5 + 34px); height: 38px; transform: translateX(-50%); color: #111214;
+      animation: launch-name .5s .68s cubic-bezier(.2,.8,.2,1) both; }
     #launch p { position: absolute; left: 24px; right: 24px; bottom: max(40px, env(safe-area-inset-bottom)); margin: 0; text-align: center;
       font: 500 14px/1.45 system-ui, sans-serif; color: #63656C; }
     #launch a { color: #111214; }
-    @media (prefers-reduced-motion: reduce) { #launch *, #launch { animation: none !important; transition: none !important; } #launch path { stroke-dashoffset: 0; } }
+    #launch.done { background: none; pointer-events: none; visibility: hidden; transition: visibility 0s .75s; }
+    #launch.done .half { transition: transform .75s cubic-bezier(.75,0,.2,1); }
+    #launch.done .up { transform: translate(40vw, min(-115vh, -50vh - 66vw)); }
+    #launch.done .down { transform: translate(-40vw, max(115vh, 50vh + 66vw)); }
+    #launch.done p, #launch.done .whole { display: none; }
+    @keyframes launch-cap { from { transform: none; } }
+    @keyframes launch-notch { to { opacity: 0; } }
+    @keyframes launch-name { from { opacity: 0; clip-path: inset(0 100% 0 0); } to { opacity: 1; clip-path: inset(0 -5% 0 0); } }
+    @media (prefers-reduced-motion: reduce) {
+      #launch * { animation: none !important; } #launch .fill, #launch .whole { opacity: 0; }
+      #launch.done, #launch.done .half { transition: none; transform: none; }
+    }
   </style>
 </head>
 <body>
-  <div id="launch" role="status" aria-label="Ouverture de D+ Routing">
-    <svg viewBox="0 0 512 512" aria-hidden="true">
-      <path pathLength="1" d="M156 106H262A150 150 0 0 1 262 406H156Q112 406 112 362V150Q112 106 156 106Z"/>
-      <path pathLength="1" d="M171.2 144H262A112 112 0 0 1 262 368H171.2Q150 368 150 346.8V165.2Q150 144 171.2 144Z"/>
-      <path pathLength="1" d="M192 182H262A74 74 0 0 1 262 330H192Q188 330 188 326V186Q188 182 192 182Z"/>
-      <path class="plus" d="M220 256H300M260 216V296"/>
-    </svg>
-    <noscript><p>D+ Routing a besoin de JavaScript pour calculer les parcours.</p></noscript>
+  <div id="launch" role="status" aria-label="Ouverture de Dré">
+    <!-- lancement:début (généré par tools/icons.cjs) -->
+    <div class="half up"><svg class="mark" viewBox="-160 -160 320 320" aria-hidden="true"><g transform="rotate(-35)"><path class="cap" d="M-151.04 -52.8A160 160 0 0 1 151.04 -52.8Z"/></g></svg></div>
+    <div class="half down"><svg class="mark" viewBox="-160 -160 320 320" aria-hidden="true"><g transform="rotate(-35)"><path class="body" d="M-156.77 -32H156.77A160 160 0 0 1 157.67 27.2H-32V48H152.63A160 160 0 0 1 -156.77 -32Z"/><path class="fill" d="M-160 0A160 160 0 0 1 160 0A160 160 0 0 1 -160 0Z"/></g></svg><svg class="name" viewBox="0 3.99 353.38 196.01" aria-hidden="true"><path fill="currentColor" d="M0 137.5A62.5 62.5 0 1 1 125 137.5A62.5 62.5 0 1 1 0 137.5ZM33 137.5A29.5 29.5 0 1 0 92 137.5A29.5 29.5 0 1 0 33 137.5Z"/><path fill="currentColor" d="M92 200V36.11L125 13V200Z"/><path fill="currentColor" d="M137 200V137.5A62.5 62.5 0 0 1 199.5 75H247.63L200.5 108H199.5A29.5 29.5 0 0 0 170 137.5V200Z"/><mask id="dre-e" maskUnits="userSpaceOnUse" x="0" y="0" width="500" height="220"><rect width="500" height="220" fill="#fff"/><path transform="translate(290.88 137.5) rotate(-35)" d="M0 11.88H200V25.88H0Z" fill="#000"/></mask><g mask="url(#dre-e)"><path fill="currentColor" d="M228.38 137.5A62.5 62.5 0 1 1 353.38 137.5A62.5 62.5 0 1 1 228.38 137.5ZM261.38 137.5A29.5 29.5 0 1 0 320.38 137.5A29.5 29.5 0 1 0 261.38 137.5Z"/></g><path transform="translate(290.88 137.5) rotate(-35)" fill="currentColor" d="M-46 -11.88H46V11.88H-46Z"/><path fill="currentColor" d="M271.75 72.39V48.63L335.5 3.99V27.75Z"/></svg></div>
+    <svg class="mark whole" viewBox="-160 -160 320 320" aria-hidden="true"><circle r="160"/></svg>
+    <!-- lancement:fin -->
+    <noscript><p>Dré a besoin de JavaScript pour calculer les parcours.</p></noscript>
     <p id="launchHelp" hidden></p>
   </div>
   <script>
@@ -92,7 +102,9 @@
 
   <aside id="sheet" data-state="setup" aria-label="Parcours">
     <div id="grab" class="grab"><button id="handle" class="handle" type="button" aria-label="Agrandir ou réduire le panneau"><span></span></button>
-      <span class="wordmark">D<b>+</b> Routing</span>
+      <!-- nom:début (généré par tools/icons.cjs) -->
+      <span class="wordmark" role="img" aria-label="Dré"><svg viewBox="-162 -194 324 356"><g fill="currentColor" transform="rotate(-35)"><path d="M-156.77 -32H156.77A160 160 0 0 1 157.67 27.2H-32V48H152.63A160 160 0 0 1 -156.77 -32Z"/><path transform="translate(54.4 0)" d="M-151.04 -52.8A160 160 0 0 1 151.04 -52.8Z"/></g></svg><svg viewBox="0 3.99 353.38 196.01"><path fill="currentColor" d="M0 137.5A62.5 62.5 0 1 1 125 137.5A62.5 62.5 0 1 1 0 137.5ZM33 137.5A29.5 29.5 0 1 0 92 137.5A29.5 29.5 0 1 0 33 137.5Z"/><path fill="currentColor" d="M92 200V36.11L125 13V200Z"/><path fill="currentColor" d="M137 200V137.5A62.5 62.5 0 0 1 199.5 75H247.63L200.5 108H199.5A29.5 29.5 0 0 0 170 137.5V200Z"/><mask id="dre-e2" maskUnits="userSpaceOnUse" x="0" y="0" width="500" height="220"><rect width="500" height="220" fill="#fff"/><path transform="translate(290.88 137.5) rotate(-35)" d="M0 11.88H200V25.88H0Z" fill="#000"/></mask><g mask="url(#dre-e2)"><path fill="currentColor" d="M228.38 137.5A62.5 62.5 0 1 1 353.38 137.5A62.5 62.5 0 1 1 228.38 137.5ZM261.38 137.5A29.5 29.5 0 1 0 320.38 137.5A29.5 29.5 0 1 0 261.38 137.5Z"/></g><path transform="translate(290.88 137.5) rotate(-35)" fill="currentColor" d="M-46 -11.88H46V11.88H-46Z"/><path fill="currentColor" d="M271.75 72.39V48.63L335.5 3.99V27.75Z"/></svg></span>
+      <!-- nom:fin -->
     </div>
 
     <div class="views">
