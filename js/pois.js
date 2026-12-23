@@ -3,10 +3,12 @@ import { $, fmtKm, store } from './util.js';
 
 const KEY = 'dre-pois-v1', NEAR = 70; // distance maximale au tracé (m)
 const shown = { water: true, wc: false, ...store.get(KEY, {}) };
-const ICON = {
-  water: '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 1.2 12.2 7.4A4.9 4.9 0 1 1 3.8 7.4Z" fill="currentColor"/></svg>',
-  wc: '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 1.5h3v3H3zM2 5.5h5V10H6v4.5H3V10H2zM10 1.5h3v3h-3zM10.2 5.5h2.6L14.5 11H13v3.5h-3V11H8.5z" fill="currentColor"/></svg>',
+/** Dessins dans un carré de 16 × 16, partagés par les boutons, la carte et le profil. */
+export const GLYPH = {
+  water: 'M8 1.2 12.2 7.4A4.9 4.9 0 1 1 3.8 7.4Z',
+  wc: 'M3 1.5h3v3H3zM2 5.5h5V10H6v4.5H3V10H2zM10 1.5h3v3h-3zM10.2 5.5h2.6L14.5 11H13v3.5h-3V11H8.5z',
 };
+const icon = (type) => `<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="${GLYPH[type]}" fill="currentColor"/></svg>`;
 let list = [], render = () => {};
 
 /** Ceux qui bordent le tracé, avec la distance parcourue au passage (`at`, m) ; un seul par endroit. */
@@ -38,14 +40,14 @@ function update(fresh = null) {
     hint.textContent = !n ? 'le long du parcours' : shown[type] ? 'Affichés sur la carte' : 'Voir sur la carte';
     if (n && type === 'wc' && shown.wc) hint.textContent = 'Affichées sur la carte';
     text.append(title, hint);
-    b.innerHTML = ICON[type]; b.append(text);
+    b.innerHTML = icon(type); b.append(text);
     b.disabled = !n;
     b.setAttribute('aria-pressed', String(!!n && shown[type]));
   }
   const first = shown.water && list.find((p) => p.type === 'water');
   $('poiNote').hidden = !first;
   if (first) $('poiNote').textContent = `Premier point d’eau au km ${fmtKm(first.at)}. Certaines fontaines sont coupées l’hiver.`;
-  render(list.filter((p) => shown[p.type]).map((p) => ({ ...p, icon: ICON[p.type], label: `${p.type === 'water' ? 'Eau' : 'Toilettes'}, km ${fmtKm(p.at)}` })), fresh);
+  render(list.filter((p) => shown[p.type]).map((p) => ({ ...p, icon: icon(p.type), label: `${p.type === 'water' ? 'Eau' : 'Toilettes'}, km ${fmtKm(p.at)}` })), fresh);
 }
 $('pois').addEventListener('click', (e) => {
   const type = e.target.closest('button')?.dataset.poi;

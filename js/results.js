@@ -15,6 +15,8 @@ export const currentRoute = () => results[current];
 export const allRoutes = () => results;
 export const currentIndex = () => current;
 export const drawProfile = (reveal) => profile.draw({ reveal });
+/** Points d'eau et toilettes à montrer sous le profil : [{ type, at }]. */
+export const markProfile = (marks) => { profile.setMarks(marks); if (results[current]) profile.draw(); };
 
 /** ctx : { goal: { up, lo, hi, maxKm } | null, demSource } */
 export function setResults(routes, ctx) {
@@ -86,7 +88,8 @@ canvas.addEventListener('pointerdown', (e) => { canvas.setPointerCapture(e.point
 canvas.addEventListener('touchmove', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false }); // Safari : pas de défilement pendant le geste
 canvas.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' || e.buttons) hover(e); });
 for (const t of ['pointerup', 'pointercancel', 'pointerleave']) canvas.addEventListener(t, (e) => { press = null; if (e.pointerType !== 'mouse' || t === 'pointerleave') leave(); else hover(e); });
-addEventListener('resize', () => { if (results[current] && canvas.clientWidth) profile.draw(); });
+// Panneau réduit ou agrandi, écran tourné : même dessin, à la nouvelle taille.
+new ResizeObserver(() => { if (results[current] && canvas.clientWidth) profile.draw(profile.last); }).observe(canvas);
 
 // --- Export ---------------------------------------------------------------------------------------------
 

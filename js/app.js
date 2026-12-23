@@ -7,7 +7,7 @@ import { getState, setState, visibleBox, onSheetSettle, layout } from './sheet.j
 import { settings, savePrefs, onSettings } from './controls.js';
 import { initPlace, placeField, reverse, locate } from './place.js';
 import { ensureTerrain, isReady, currentArea, onTerrain, solveRoutes, findHills } from './terrain.js';
-import { initResults, setResults, show, drawProfile, currentRoute, currentIndex, allRoutes, rememberResults, lastResults } from './results.js';
+import { initResults, setResults, show, drawProfile, currentRoute, currentIndex, allRoutes, rememberResults, lastResults, markProfile } from './results.js';
 import { renderHills, markHill, hillName } from './hills.js';
 import { poisAlong, showPois } from './pois.js';
 import { poster, shareUrl, sharedRoute } from './share.js';
@@ -459,6 +459,7 @@ async function showRoute(i) {
   });
 }
 function drawPois(list, fresh) {
+  markProfile(list);
   for (const m of poiMarkers) m.remove();
   poiMarkers = getState() === 'result' ? list.map((p) => {
     const el = pin(`pin-poi ${p.type}`), tag = document.createElement('span');
@@ -474,13 +475,20 @@ function drawPois(list, fresh) {
   }) : [];
   spread();
 }
-/** Icône quand il y a la place à l'écran, simple point quand elle en recouvrirait une autre. */
+/**
+ * Icône quand il y a la place à l'écran, simple point sinon. L'eau et les toilettes sont espacées
+ * séparément : afficher les unes ne fait jamais disparaître les autres. Si deux icônes de types
+ * différents tombent au même endroit, la seconde se décale à côté.
+ */
 function spread() {
-  const kept = [];
-  for (const m of poiMarkers) {
-    const p = map.project(m.getLngLat()), free = kept.every((q) => Math.hypot(q.x - p.x, q.y - p.y) > 46);
-    if (free) kept.push(p);
-    m.getElement().classList.toggle('small', !free);
+  const kept = { water: [], wc: [] }, gap = (q, p) => Math.hypot(q.x - p.x, q.y - p.y);
+  const isWc = (m) => m.getElement().classList.contains('wc');
+  for (const m of [...poiMarkers].sort((a, b) => isWc(a) - isWc(b))) {
+    const type = isWc(m) ? 'wc' : 'water', other = kept[isWc(m) ? 'water' : 'wc'], p = map.project(m.getLngLat());
+    const at = kept[type].every((q) => gap(q, p) > 46) ? [[0, 0], [24, 0], [-24, 0], [0, -24], [0, 24]].find(([x, y]) => other.every((q) => gap(q, { x: p.x + x, y: p.y + y }) >= 23)) : null;
+    if (at) kept[type].push({ x: p.x + at[0], y: p.y + at[1] });
+    m.setOffset(at || [0, 0]);
+    m.getElement().classList.toggle('small', !at);
   }
 }
 map.on('zoomend', spread);

@@ -2,7 +2,9 @@
 // là où ça monte vraiment. Curseur synchronisé avec la carte ; le dessin complet est gardé en
 // mémoire : suivre le doigt ne redessine que le curseur.
 
-const PAD = { l: 0, r: 0, t: 38, b: 20 };
+import { GLYPH } from './pois.js';
+
+const PAD = { l: 0, r: 0, t: 38, b: 20 }, LANE = 17; // LANE : hauteur d'une ligne de repères sous le profil
 const SLAB = 2.5, GAP = 1.5;   // largeur visée d'une lame et interstice (px)
 export const CLIMB = 0.04; // pente à partir de laquelle une lame est orange
 
@@ -39,9 +41,16 @@ export function cut(r, w, { slab, gap, Y, g = grades(r) }) {
 }
 
 export class Profile {
-  constructor(canvas, colors) { this.canvas = canvas; this.c = colors; this.full = document.createElement('canvas'); this.route = null; }
+  constructor(canvas, colors) { this.canvas = canvas; this.c = colors; this.full = document.createElement('canvas'); this.route = null; this.marks = []; this.lanes = []; }
 
   setRoute(route) { this.route = route; this.g = grades(route); this._paint(); }
+  /** Repères le long du parcours, une ligne par type affiché ; le canevas grandit d'autant. */
+  setMarks(marks) {
+    this.marks = marks;
+    this.lanes = ['water', 'wc'].filter((t) => marks.some((m) => m.type === t));
+    this.canvas.style.setProperty('--lanes', `${this.lanes.length * LANE}px`);
+    this._paint();
+  }
 
   /** Prépare le dessin complet (tracé ou taille d'écran changés). */
   _paint() {
@@ -53,9 +62,11 @@ export class Profile {
     const x = full.getContext('2d');
     x.scale(dpr, dpr);
     const D = r.distance || 1, span = Math.max(r.maxEle - r.minEle, 20);
-    const lo = r.minEle - span * 0.06, hi = lo + span * 1.12, base = h - PAD.b;
+    // Petit format (panneau réduit) : juste les lames et les kilomètres.
+    const small = this.small = h < 120, lanes = small ? [] : this.lanes, padT = small ? 24 : PAD.t;
+    const lo = r.minEle - span * 0.06, hi = lo + span * 1.12, base = h - PAD.b - lanes.length * LANE;
     const X = this.X = (d) => PAD.l + (d / D) * (w - PAD.l - PAD.r);
-    const Y = this.Y = (e) => PAD.t + (1 - (e - lo) / (hi - lo)) * (base - PAD.t);
+    const Y = this.Y = (e) => padT + (1 - (e - lo) / (hi - lo)) * (base - padT);
 
     x.font = '500 11px Archivo, system-ui, sans-serif'; x.fillStyle = c.sub;
     const stepD = niceStep(D / 5000) * 1000;
@@ -63,12 +74,24 @@ export class Profile {
     for (let d = stepD; X(d) < w - 18; d += stepD) x.fillText(`${+(d / 1000).toFixed(1)} km`.replace('.', ','), X(d), h - 4);
 
     this.slabs = cut(r, w, { slab: SLAB, gap: GAP, Y, g: this.g });
+    lanes.forEach((type, k) => {
+      const y = base + 4 + k * LANE, path = new Path2D(GLYPH[type]);
+      let free = -Infinity;
+      for (const m of this.marks) {
+        if (m.type !== type) continue;
+        const cx = Math.min(w - 7, Math.max(7, X(m.at)));
+        x.fillStyle = c.ink;
+        // Dessin quand il y a la place, trait sinon : on voit quand même qu'il y en a un.
+        if (cx - free >= 15) { x.save(); x.translate(cx - 6.5, y); x.scale(13 / 16, 13 / 16); x.fill(path); x.restore(); free = cx; }
+        else if (cx - free >= 9) x.fillRect(cx - 0.75, y + 4, 1.5, 6);
+      }
+    });
     this.base = base;
     for (const s of this.slabs) this._slab(x, s, 1);
     // Altitude des sommets marquants (trois au plus, bien séparés).
     const height = (s) => base - Math.min(...s.top.map((p) => p[1])), peaks = [];
     for (const s of [...this.slabs].sort((a, b) => height(b) - height(a))) {
-      if (peaks.length === 3 || height(s) < (base - PAD.t) * 0.45) break;
+      if (small || peaks.length === 3 || height(s) < (base - PAD.t) * 0.45) break;
       if (peaks.every((p) => Math.abs(p.x0 - s.x0) > 64)) peaks.push(s);
     }
     x.font = '700 11px Archivo, system-ui, sans-serif'; x.fillStyle = c.ink;
@@ -89,6 +112,7 @@ export class Profile {
 
   /** Affiche le profil : part dévoilée (0 → 1) et point survolé éventuel. */
   draw({ reveal = 1, at = -1 } = {}) {
+    this.last = { reveal, at };
     const { canvas, route: r, c } = this;
     if (!r) return;
     if (canvas.clientWidth !== this.w || canvas.clientHeight !== this.h) this._paint();
@@ -107,7 +131,7 @@ export class Profile {
       x.setTransform(1, 0, 0, 1, 0, 0);
     }
     if (at < 0) {
-      if (reveal >= 1 && this.slabs.some((s) => s.climb)) {
+      if (reveal >= 1 && !this.small && this.slabs.some((s) => s.climb)) {
         x.scale(dpr, dpr);
         x.font = '500 11px Archivo, system-ui, sans-serif'; x.textAlign = 'left';
         x.fillStyle = c.accent; x.fillRect(0, 4, 5, 10); x.fillStyle = c.sub; x.fillText(`Ça monte à plus de ${CLIMB * 100} %`, 11, 13);
@@ -118,8 +142,8 @@ export class Profile {
     const px = this.X(r.dist[at]), py = this.Y(r.ele[at]);
     // Ce qui reste à courir s'estompe ; une barre franche marque l'endroit.
     x.globalAlpha = 0.72; x.fillStyle = c.bg; x.fillRect(px, 20, w - px, h - PAD.b - 20); x.globalAlpha = 1;
-    x.fillStyle = c.bg; x.fillRect(px - 3.5, 20, 7, h - PAD.b - 20);
-    x.fillStyle = this.g[at] >= CLIMB ? c.accent : c.ink; x.fillRect(px - 1.5, 20, 3, h - PAD.b - 20); x.fillRect(px - 5, py - 1.5, 10, 3);
+    x.fillStyle = c.bg; x.fillRect(px - 3.5, 20, 7, this.base - 20);
+    x.fillStyle = this.g[at] >= CLIMB ? c.accent : c.ink; x.fillRect(px - 1.5, 20, 3, this.base - 20); x.fillRect(px - 5, py - 1.5, 10, 3);
     const label = `${(r.dist[at] / 1000).toFixed(1).replace('.', ',')} km   ${Math.round(r.ele[at])} m   ${(this.g[at] * 100).toFixed(0)} %`;
     x.font = '600 12px Archivo, system-ui, sans-serif'; x.textAlign = 'left';
     const tw = x.measureText(label).width + 16, lx = Math.min(Math.max(px - tw / 2, 0), w - tw);

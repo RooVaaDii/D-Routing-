@@ -220,7 +220,7 @@ h2 { font-size: 18px; font-weight: 800; font-stretch: 112%; letter-spacing: -.01
 .hero b { font-size: 25px; } .hero p:first-child b { font-size: 50px; letter-spacing: -.03em; }
 .hero.long p:first-child b { font-size: 40px; }
 .hero span { font-size: 14px; font-weight: 600; color: var(--sub); }
-#profile { width: 100%; height: 160px; display: block; margin-top: 8px; cursor: crosshair; touch-action: none; } /* le doigt peut dévier à la verticale sans perdre le curseur */
+#profile { width: 100%; height: calc(160px + var(--lanes, 0px)); display: block; margin-top: 8px; cursor: crosshair; touch-action: none; } /* le doigt peut dévier à la verticale sans perdre le curseur */
 .goal-note { font-size: 14px; margin-top: 12px; padding: 11px 13px; background: var(--soft); }
 .climbs { margin-top: 12px; font-size: 14.5px; font-variant-numeric: tabular-nums; }
 .climbs li { display: grid; grid-template-columns: 34px 1fr auto; gap: 8px; padding: 8px 0; box-shadow: 0 1px 0 var(--rule); }
@@ -312,6 +312,14 @@ h2 { font-size: 18px; font-weight: 800; font-stretch: 112%; letter-spacing: -.01
   .inner { padding: 2px var(--pad) 14px; }
   .foot { padding: 10px var(--pad) calc(12px + env(safe-area-inset-bottom, 0px)); }
   .geo-btn { top: calc(12px + env(safe-area-inset-top, 0px)); right: 12px; }
+  /* Panneau réduit sur un résultat : variantes et petit relief à faire glisser, le reste se masque.
+     Les gros chiffres reviennent s'il n'y a qu'un parcours (pas de variantes pour les donner). */
+  .mini #view-result { overflow: hidden; }
+  .mini #view-result .inner > :not(.variants, #profile, .hero) { display: none; }
+  .mini .variants { margin-bottom: 8px; } .mini .variants button { min-height: 46px; padding: 0 10px; }
+  .mini .variants:not([hidden]) + .hero { display: none; }
+  .mini .hero { min-height: 46px; margin-bottom: 8px; } .mini .hero b, .mini .hero p:first-child b { font-size: 26px; }
+  .mini #profile { height: 94px; margin-top: 0; }
   .maplibregl-ctrl-top-left { top: env(safe-area-inset-top, 0px); }
 }
 @media (max-width: 360px) { :root { --pad: 14px; } .big .num { font-size: 34px; } .seg span { padding: 0 7px; font-size: 13px; } }

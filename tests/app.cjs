@@ -55,6 +55,11 @@ const scenarios = {
     const g = await p.locator('#grab').boundingBox(), top = async () => (await p.locator('#sheet').boundingBox()).y, y0 = await top();
     await p.mouse.move(195, g.y + 8); await p.mouse.down(); await p.mouse.move(195, g.y + 200, { steps: 8 }); await p.mouse.up(); await p.waitForTimeout(900);
     ok(await top() > y0 + 80, 'feuille réduite au doigt'); await shot('09-reduite');
+    // Réduite, elle garde un petit relief qu'on peut faire glisser.
+    const mini = await p.locator('#profile').boundingBox(), bar = await p.locator('.foot').boundingBox();
+    ok(mini && mini.height > 80 && mini.y + mini.height <= bar.y + 1 && await p.isVisible('#variants'), `petit relief visible en entier (${Math.round(mini?.height)} px)`);
+    await p.mouse.move(mini.x + 60, mini.y + 50); await p.mouse.down(); await p.mouse.move(mini.x + 200, mini.y + 50, { steps: 8 }); await p.waitForTimeout(900); await shot('11-reduite-glisser');
+    ok(await p.locator('.pin-cursor').count() === 1, 'glisser sur le petit relief montre la position'); await p.mouse.up(); await p.waitForTimeout(700);
     await p.tap('#handle'); await p.waitForTimeout(700); ok(Math.abs(await top() - y0) < 3, 'feuille rouverte d’un toucher');
     const c = await p.locator('#profile').boundingBox();
     await p.mouse.move(c.x + c.width * 0.3, c.y + 40); await p.mouse.down(); await p.mouse.move(c.x + c.width * 0.6, c.y + 40, { steps: 5 }); await shot('07-profil');
@@ -106,8 +111,11 @@ const scenarios = {
     ok(await p.isVisible('#pois'), `sur le parcours : ${await text(p, '#pois')}`);
     await p.tap('#pois button:nth-child(2)'); await p.waitForTimeout(300);
     ok(await p.locator('.pin-poi').count() > 0, `${await p.locator('.pin-poi').count()} repères sur la carte`); ok(/Affichées sur la carte/.test(await text(p, '#pois')), `état écrit dans le bouton : ${await text(p, '#pois button:nth-child(2)')}`); await shot('05-eau');
-    ok(await p.locator('.pin-poi:not(.small) svg').first().isVisible(), 'icône visible dans le repère');
-    const icon = p.locator('.pin-poi:not(.small)').first(); await icon.click({ force: true }); await p.waitForTimeout(200);
+    const big = (t) => p.locator(`.pin-poi.${t}:not(.small) svg`).count(), both = [await big('water'), await big('wc')];
+    ok(both[0] > 0 && both[1] > 0, `icônes visibles ensemble : ${both[0]} eau, ${both[1]} toilettes`);
+    await p.tap('#pois button:nth-child(2)'); await p.waitForTimeout(200); ok(await big('water') === both[0], 'masquer les toilettes ne change rien aux points d’eau'); await p.tap('#pois button:nth-child(2)'); await p.waitForTimeout(500);
+    const spot = await p.evaluate(() => [...document.querySelectorAll('.pin-poi:not(.small)')].map((e) => { const r = e.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2; return e.contains(document.elementFromPoint(x, y)) && [x, y]; }).find(Boolean));
+    await p.touchscreen.tap(...spot); await p.waitForTimeout(200);
     ok(/km \d/.test(await p.locator('.pin-poi.open span').textContent()), `repère touché : ${await p.locator('.pin-poi.open span').textContent()}`); await shot('05b-touche');
     await p.tap('#edit'); await p.waitForTimeout(500); ok((await text(p, '#hillPick b')) === name, 'la côte reste choisie'); await p.tap('#hillClear');
     await p.tap('#endBtn'); await p.waitForTimeout(500); await p.fill('#endInput', 'gare du nord paris'); await p.waitForSelector('#endSuggestions li', { timeout: 8000 });

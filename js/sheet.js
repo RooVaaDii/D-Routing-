@@ -11,21 +11,32 @@ export const getState = () => state;
 export const setTyping = (on) => { typing = on; layout(); };
 export function onSheetSettle(fn) { onSettle = fn; }
 
+/**
+ * Résultat réduit : seulement les variantes et un petit relief, à faire glisser en regardant la carte
+ * (voir style.css, #sheet.mini). natural : hauteur du contenu complet, à garder quand il est masqué.
+ */
+const MINI = 158;
+let natural = 0;
+const setMini = (on) => { if (sheet.classList.contains('mini') !== on) sheet.classList.toggle('mini', on); };
+
 /** Crans disponibles (px) : réduit, normal, entier. */
 function snaps() {
   const H = innerHeight, view = $('view-' + state), inner = view.firstElementChild;
   const chrome = grab.offsetHeight + foot.offsetHeight;
-  const full = Math.min(chrome + inner.offsetHeight, H * 0.9);
-  const mid = Math.min(full, H * { setup: 0.78, hills: 0.56, search: 0.9, result: 0.62 }[state]);
-  // Réduit : le départ (réglages) ou les chiffres clés (résultat) restent visibles.
-  const keep = state === 'result' ? $('profile') : state === 'setup' ? inner.querySelector('.goal-row') : inner.querySelector('.hills li:nth-child(2)');
+  if (!sheet.classList.contains('mini')) natural = inner.offsetHeight;
+  const full = Math.min(chrome + natural, H * 0.9);
+  const mid = Math.min(full, H * { setup: 0.78, hills: 0.56, search: 0.9, result: 0.65 }[state]);
+  if (state === 'result') return { peek: Math.min(mid, chrome + MINI), mid, full };
+  // Réduit : le départ (réglages) ou les deux premières côtes restent visibles.
+  const keep = state === 'setup' ? inner.querySelector('.goal-row') : inner.querySelector('.hills li:nth-child(2)');
   const peek = keep ? Math.min(mid, chrome + keep.offsetTop - inner.offsetTop + 4) : mid;
   return { peek, mid, full };
 }
 
 /** Applique la hauteur du cran courant. */
 export function layout() {
-  if (!isPhone()) { sheet.style.removeProperty('--h'); return; }
+  if (!isPhone()) { sheet.style.removeProperty('--h'); setMini(false); return; }
+  setMini(state === 'result' && snap === 'peek');
   const next = typing ? innerHeight * 0.92 : snaps()[snap];
   if (Math.abs(next - height) < 1) return;
   height = next;
@@ -33,6 +44,7 @@ export function layout() {
 }
 
 export function setState(s) {
+  setMini(false);
   state = s;
   sheet.dataset.state = s;
   document.body.classList.toggle('searching', s === 'search');
@@ -65,6 +77,7 @@ function move(y) {
   if (h > drag.s.full) h = drag.s.full + (h - drag.s.full) * 0.2; // résistance au bout
   if (h < drag.s.peek) h = drag.s.peek - (drag.s.peek - h) * 0.3;
   height = h;
+  if (state === 'result') setMini(h < (drag.s.peek * 2 + drag.s.mid) / 3); // le contenu bascule en cours de geste
   sheet.style.setProperty('--h', `${h}px`);
 }
 function end() {
