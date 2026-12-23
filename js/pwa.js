@@ -3,8 +3,6 @@ import { $, toast, store } from './util.js';
 import { diag } from './diag.js';
 
 const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-let touched = false; // l'utilisateur a commencé à se servir de l'appli
-addEventListener('pointerdown', () => { touched = true; }, { once: true });
 
 export async function initPwa() {
   diag.log(standalone ? 'ouverte comme application' : 'ouverte dans le navigateur');
@@ -12,16 +10,21 @@ export async function initPwa() {
   if (!('serviceWorker' in navigator)) return;
   const had = !!navigator.serviceWorker.controller;
   let reloading = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !reloading) { reloading = true; location.reload(); } });
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!had || reloading) return;
+    reloading = true;
+    try { sessionStorage.setItem('dre-maj', '1'); } catch { /* navigation privée */ }
+    location.reload();
+  });
   try {
     const reg = await navigator.serviceWorker.register('sw.js');
     const offer = () => {
       const next = reg.waiting;
       if (!next || !navigator.serviceWorker.controller) return;
       const apply = () => next.postMessage({ type: 'activate' });
-      // À peine ouverte et pas encore utilisée : on applique tout de suite. Sinon, on propose.
-      if (!touched && performance.now() < 8000) apply();
-      else toast('Une nouvelle version est prête.', { action: 'Mettre à jour', onAction: apply, ms: 0 });
+      // Jamais d'office : un rechargement surprise couperait l'ouverture ou une recherche. Sans
+      // réponse, la nouvelle version prend la place à la prochaine ouverture.
+      toast('Une nouvelle version est prête.', { action: 'Mettre à jour', onAction: apply, ms: 0 });
     };
     offer();
     reg.addEventListener('updatefound', () => {

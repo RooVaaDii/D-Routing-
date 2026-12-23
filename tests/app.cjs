@@ -64,6 +64,7 @@ const scenarios = {
     const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 8000 }), p.tap('#gpx')]);
     const gpx = fs.readFileSync(await dl.path(), 'utf8'); ok((gpx.match(/<trkpt/g) || []).length > 100 && /<ele>/.test(gpx), `GPX : ${dl.suggestedFilename()}`);
     await p.tap('#edit'); await p.waitForTimeout(700); ok(await state(p) === 'setup', 'retour aux réglages');
+    await p.route(/tiles\.openfreemap\.org.*pbf/, (r) => setTimeout(() => r.continue().catch(() => {}), 20000)); // réseau très lent : l'appli doit répondre quand même
     await p.reload(); await ready(p);
     ok(await p.isVisible('#lastRoute'), 'dernier parcours proposé à la réouverture');
     await p.tap('#lastRoute'); await p.waitForTimeout(2600); await shot('08-dernier'); ok(await state(p) === 'result', 'dernier parcours rouvert');
@@ -102,13 +103,14 @@ const scenarios = {
     }).listen(8099, '127.0.0.1');
     const ctx = await b.newContext(phone), p = await ctx.newPage(), url = 'http://127.0.0.1:8099/';
     await p.goto(url); await p.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 20000 });
-    await p.reload(); await ready(p); await p.touchscreen.tap(200, 100); // appli en cours d'utilisation
+    await p.reload(); await ready(p); // appli à peine ouverte : elle ne doit pas se recharger d'elle-même
     const edit = (f, a, z) => fs.writeFileSync(path.join(dir, f), fs.readFileSync(path.join(dir, f), 'utf8').replace(a, z));
     edit('index.html', '<title>Dré', '<title>Version 2'); edit('sw.js', /VERSION = '\w+'/, "VERSION = 'v2'");
     await p.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r.update()));
     await p.waitForSelector('#toast:not([hidden])', { timeout: 15000 }); await p.screenshot({ path: path.join(OUT, 'update-01.png') });
     ok(await p.title() === 'Dré', 'la version ouverte ne change pas sans accord');
     await p.tap('#toast button'); await p.waitForFunction(() => document.title === 'Version 2', null, { timeout: 10000 });
+    ok(await p.evaluate(() => document.querySelector('#launch').classList.contains('quick')), 'ouverture non rejouée après la mise à jour');
     ok(true, `mise à jour appliquée ; caches : ${await p.evaluate(() => caches.keys().then((k) => k.join(', ')))}`);
     srv.close(); fs.rmSync(dir, { recursive: true });
   },

@@ -20,7 +20,9 @@ let start = store.get(START); // { lat, lng, label }
 const map = createMap('map', start ? { center: [start.lng, start.lat], zoom: 14 } : { center: [2.3522, 48.8566], zoom: 12 });
 map.on('error', (e) => diag.log(`carte : ${e.error?.message || 'erreur'}`));
 let scene = null; // calques animés ; le calcul fonctionne aussi sans eux
-const mapReady = new Promise((resolve) => map.once('load', () => {
+const mapDrawn = new Promise((resolve) => map.once('load', resolve)); // premières tuiles affichées
+// Le style suffit pour dessiner nos calques : attendre les tuiles bloquerait tout sur un réseau lent.
+const mapReady = new Promise((resolve) => map.once('style.load', () => {
   try {
     scene = new Scene(map, { ink: T.ink, accent: T.accent, bg: T.bg, alt: '#8B8D94' }, { below: 'water', labels: 'label-water' });
     scene.onError = (e) => diag.log(`affichage : ${e.message}`);
@@ -381,8 +383,9 @@ if (start) {
   $('go').setAttribute('aria-disabled', 'true');
   status('Touche la carte pour placer le départ, ou cherche une adresse.');
 }
-// L'écran de lancement s'efface quand la carte est prête (ou au bout de 3 s sur un réseau lent).
-Promise.race([Promise.all([mapReady, document.fonts.ready, wait(ms(1500))]), wait(3000)]).then(() => {
+// L'écran de lancement s'efface quand la carte est prête et le logo posé (4 s au plus sur un réseau lent).
+const intro = Promise.all($('launch').getAnimations({ subtree: true }).map((a) => a.finished.catch(() => {}))).then((all) => wait(all.length ? 420 : 0));
+Promise.race([Promise.all([mapDrawn, document.fonts.ready, intro]), wait(4000)]).then(() => {
   $('launch').classList.add('done');
   diag.log(`prête en ${Math.round(performance.now())} ms`);
 });

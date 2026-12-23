@@ -57,7 +57,7 @@ small { font-size: 13px; color: var(--sub); }
 .grab { flex: none; padding: 18px 20px 4px; }
 .handle { display: none; }
 .wordmark { display: flex; align-items: flex-end; gap: 9px; color: var(--ink); }
-.wordmark svg { display: block; height: 25px; } .wordmark svg:first-child { height: 30px; margin-bottom: -2px; }
+.wordmark svg { display: block; height: 25px; fill: currentColor; } .wordmark svg:first-child { height: 32px; }
 .views { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .view { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .view.enter > .inner { animation: view-in .28s ease both; }

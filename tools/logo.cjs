@@ -1,40 +1,27 @@
-// Géométrie de la marque Dré. Une seule couleur ; tout est taillé au même angle : la pente.
-// - symbole : un galet fendu ; la tranche du haut a glissé et devient l'accent du « é » ;
-// - mot : lettres rondes et lourdes, terminaisons coupées dans la pente.
-const SLOPE = 35, R = 160;
+// Géométrie de la marque Dré. Une seule couleur.
+// - symbole : la ville à gauche, la montagne à droite, une même pente jusqu'au sommet ; les pièces
+//   sont séparées par des rues d'un côté, par des failles de l'autre ;
+// - mot : capitales larges et lourdes (d'après Anybody, licence OFL), accent coupé à l'angle des toits.
 const COLORS = { ink: '#111214', bg: '#F6F6F4', white: '#FFFFFF' };
-const f = (v) => +v.toFixed(2), rad = SLOPE * Math.PI / 180, K = Math.tan(rad);
 
-// --- Symbole, dans un repère centré sur le galet et tourné de -35° (l'axe x suit la pente) ---------
-const half = (y) => Math.sqrt(R * R - y * y), arc = `A${R} ${R} 0 0 1`;
-const top = -0.33 * R, cut = 0.13 * R, notch = 0.17 * R, slide = 0.34 * R;
-const mark = {
-  R, slide, cutY: top + cut / 2, // position de la fente : l'écran de lancement s'ouvre au même endroit
-  cap: `M${f(-half(top))} ${f(top)}${arc} ${f(half(top))} ${f(top)}Z`,
-  body: `M${f(-half(top + cut))} ${f(top + cut)}H${f(half(top + cut))}${arc} ${f(half(notch))} ${f(notch)}H${f(-0.2 * R)}V${f(notch + cut)}H${f(half(notch + cut))}${arc} ${f(-half(top + cut))} ${f(top + cut)}Z`,
-  box: [-R - 2, -1.2 * R - 2, 2 * R + 4, 2.2 * R + 4],
+// De gauche à droite : quatre immeubles, puis la montagne en trois pans.
+const PIECES = [
+  'M8 360V286H52V360Z',
+  'M62 360V226L74 208H112V360Z',
+  'M122 360V252H146V360Z',
+  'M156 360V158L186 136V360Z',
+  'M196 360V112L238 34L274 104L252 168L284 236L262 360Z',
+  'M284 122L318 176L304 214L330 276L316 360H272L294 236L263 170Z',
+  'M328 192L352 214L408 360H326L340 276L315 216Z',
+];
+const PEAK = { box: [8, 34, 400, 326], paths: PIECES };
+
+const WORD = {
+  box: [0, -44, 354.4, 144],
+  path: 'M0 100H69.8Q94.3 100 106.7 88.4Q119.2 76.7 119.2 49.9Q119.2 23.2 106.8 11.6Q94.4 0 69.8 0H0ZM35.7 76.6V23.4H60.9Q72.4 23.4 78 28.2Q83.6 33 83.6 49.9Q83.6 66.9 78 71.7Q72.4 76.6 60.9 76.6Z'
+    + 'M128.2 100H163.9V64.8H203.6Q223.6 64.8 233.1 56.4Q242.6 48 242.6 32.8Q242.6 17.4 233.6 8.7Q224.7 0 205.6 0H128.2ZM206 100H245.6L209.9 52.9L174 53.4ZM163.9 43.2V23.4H194.7Q201.2 23.4 204 25.8Q206.8 28.2 206.8 33.4Q206.8 38.4 204.1 40.8Q201.3 43.2 194.7 43.2Z'
+    + 'M254.6 100H354.4V76.6H290.3V60.7H348.9V38.7H290.3V23.4H354.4V0H254.6Z'
+    + 'M290.3 -10V-19L325 -44H354.4V-39.5L313.5 -10Z',
 };
-const markInner = (color) => `<g fill="${color}" transform="rotate(${-SLOPE})"><path d="${mark.body}"/><path transform="translate(${f(slide)} 0)" d="${mark.cap}"/></g>`;
-
-// --- Mot « dré » ------------------------------------------------------------------------------------
-function word(ink = 'currentColor') {
-  const w = 33, r = 46, gap = 12, Ro = r + w / 2, Ri = Ro - w, b = 200 - Ro, up = b - Ro - 62;
-  const ring = (cx) => `M${f(cx - Ro)} ${b}A${Ro} ${Ro} 0 1 1 ${f(cx + Ro)} ${b}A${Ro} ${Ro} 0 1 1 ${f(cx - Ro)} ${b}ZM${f(cx - Ri)} ${b}A${Ri} ${Ri} 0 1 0 ${f(cx + Ri)} ${b}A${Ri} ${Ri} 0 1 0 ${f(cx - Ri)} ${b}Z`;
-  const p = (d) => `<path fill="${ink}" d="${d}"/>`;
-  const stem = Ro + Ri;
-  let o = p(ring(Ro)) + p(`M${stem} 200V${f(up + w * K)}L${stem + w} ${up}V200Z`);
-  // r : le bras s'arrête sur une coupe dans la pente
-  let x = stem + w + gap;
-  const tip = w / K + 1;
-  o += p(`M${x} 200V${b}A${Ro} ${Ro} 0 0 1 ${f(x + Ro)} ${f(b - Ro)}H${f(x + Ro + tip)}L${f(x + Ro + 1)} ${f(b - Ri)}H${f(x + Ro)}A${Ri} ${Ri} 0 0 0 ${f(x + w)} ${b}V200Z`);
-  x += Ro + tip + gap - Ro * 0.5;
-  // é : anneau ouvert sous une barre qui suit la pente, puis l'accent, parallèle
-  const cx = x + Ro, bar = w * 0.36, open = bar + 14, turn = `transform="translate(${f(cx)} ${b}) rotate(${-SLOPE})"`;
-  o += `<mask id="dre-e" maskUnits="userSpaceOnUse" x="0" y="0" width="500" height="220"><rect width="500" height="220" fill="#fff"/><path ${turn} d="M0 ${f(bar)}H200V${f(open)}H0Z" fill="#000"/></mask>`
-    + `<g mask="url(#dre-e)">${p(ring(cx))}</g><path ${turn} fill="${ink}" d="M${-r} ${f(-bar)}H${r}V${f(bar)}H${-r}Z"/>`;
-  const L = Ro * 1.02, h = w * 0.36, mx = cx + L * 0.2, my = b - Ro - 16 - h - L * 0.2 * K;
-  o += p(`M${f(mx - L / 2)} ${f(my + h + L / 2 * K)}V${f(my - h + L / 2 * K)}L${f(mx + L / 2)} ${f(my - h - L / 2 * K)}V${f(my + h - L / 2 * K)}Z`);
-  const y0 = Math.min(up, my - h - L / 2 * K);
-  return { inner: o, box: [0, f(y0), f(cx + Ro), f(200 - y0)] };
-}
-module.exports = { SLOPE, COLORS, mark, markInner, word };
+const svg = (shape, attrs = '') => `<svg viewBox="${shape.box.join(' ')}"${attrs}><path d="${shape.path || shape.paths.join('')}"/></svg>`;
+module.exports = { COLORS, PEAK, WORD, svg };

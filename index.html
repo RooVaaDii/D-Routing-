@@ -40,48 +40,36 @@
   <style>
     html { background: #F6F6F4; }
     body { margin: 0; }
-    /* Le galet se fend dans la pente, la tranche glisse et devient l'accent du « é » ; puis l'écran
-       entier s'ouvre le long de la même coupe et découvre la carte. */
-    #launch { --m: 112px; --cut: calc(var(--m) * -.1625); --line: 70.02vw; /* fente du symbole ; demi-largeur d'un volet × tan 35° */
-      position: fixed; inset: 0; z-index: 3000; background: #F6F6F4; overflow: hidden; }
-    #launch .half { position: absolute; inset: -70vw -50vw; /* déborde de l'écran : aucun bord droit visible pendant le glissement */ background: #F6F6F4; }
-    #launch .up { clip-path: polygon(0 0, 100% 0, 100% calc(50% + var(--cut) - var(--line)), 0 calc(50% + var(--cut) + var(--line))); }
-    #launch .down { clip-path: polygon(0 calc(50% + var(--cut) + var(--line)), 100% calc(50% + var(--cut) - var(--line)), 100% 100%, 0 100%); }
-    #launch .mark { position: absolute; left: 50%; top: 50%; width: var(--m); height: var(--m); margin: calc(var(--m) / -2); overflow: visible; }
-    #launch .body { fill: #111214; }
-    #launch .whole { fill: #111214; animation: launch-notch .01s .32s forwards; } /* galet encore entier, comme sur l'image de lancement iOS */
-    #launch .fill { fill: #111214; animation: launch-notch .01s .62s forwards; }
-    #launch .cap { fill: #111214; transform: translateX(54.4px); animation: launch-cap .5s .3s cubic-bezier(.7,0,.15,1) both; }
-    #launch .name { position: absolute; left: 50%; top: calc(50% + var(--m) * .5 + 34px); height: 38px; transform: translateX(-50%); color: #111214;
-      animation: launch-name .5s .68s cubic-bezier(.2,.8,.2,1) both; }
+    /* La ville sort du sol, immeuble après immeuble, jusqu'au sommet. Seuls des déplacements et des
+       opacités d'éléments entiers sont animés : le GPU s'en charge, même pendant que la carte se
+       prépare. La première image est le fond seul, identique à l'image de lancement d'iOS. */
+    #launch { position: fixed; inset: 0; z-index: 3000; background: #F6F6F4; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+    #launch .peak, #launch .name { position: relative; width: 148px; overflow: hidden; }
+    #launch .peak { height: 120.6px; } #launch .name { height: 60.1px; margin-top: 12px; }
+    #launch svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: #111214; will-change: transform; animation: launch-rise .62s cubic-bezier(.16,.84,.24,1) both; }
+    #launch .peak svg { animation-delay: calc(.12s + var(--i) * .07s); }
+    #launch .name svg { animation-delay: .66s; }
     #launch p { position: absolute; left: 24px; right: 24px; bottom: max(40px, env(safe-area-inset-bottom)); margin: 0; text-align: center;
       font: 500 14px/1.45 system-ui, sans-serif; color: #63656C; }
     #launch a { color: #111214; }
-    #launch.done { background: none; pointer-events: none; visibility: hidden; transition: visibility 0s .75s; }
-    #launch.done .half { transition: transform .75s cubic-bezier(.75,0,.2,1); }
-    #launch.done .up { transform: translate(40vw, min(-115vh, -50vh - 66vw)); }
-    #launch.done .down { transform: translate(-40vw, max(115vh, 50vh + 66vw)); }
-    #launch.done p, #launch.done .whole { display: none; }
-    @keyframes launch-cap { from { transform: none; } }
-    @keyframes launch-notch { to { opacity: 0; } }
-    @keyframes launch-name { from { opacity: 0; clip-path: inset(0 100% 0 0); } to { opacity: 1; clip-path: inset(0 -5% 0 0); } }
-    @media (prefers-reduced-motion: reduce) {
-      #launch * { animation: none !important; } #launch .fill, #launch .whole { opacity: 0; }
-      #launch.done, #launch.done .half { transition: none; transform: none; }
-    }
+    #launch.done { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .35s ease, visibility 0s .35s; }
+    #launch.quick svg { animation: none; }
+    @keyframes launch-rise { from { transform: translateY(101%); } to { transform: none; } }
+    @media (prefers-reduced-motion: reduce) { #launch svg { animation: none; } #launch.done { transition: none; } }
   </style>
 </head>
 <body>
   <div id="launch" role="status" aria-label="Ouverture de Dré">
     <!-- lancement:début (généré par tools/icons.cjs) -->
-    <div class="half up"><svg class="mark" viewBox="-160 -160 320 320" aria-hidden="true"><g transform="rotate(-35)"><path class="cap" d="M-151.04 -52.8A160 160 0 0 1 151.04 -52.8Z"/></g></svg></div>
-    <div class="half down"><svg class="mark" viewBox="-160 -160 320 320" aria-hidden="true"><g transform="rotate(-35)"><path class="body" d="M-156.77 -32H156.77A160 160 0 0 1 157.67 27.2H-32V48H152.63A160 160 0 0 1 -156.77 -32Z"/><path class="fill" d="M-160 0A160 160 0 0 1 160 0A160 160 0 0 1 -160 0Z"/></g></svg><svg class="name" viewBox="0 3.99 353.38 196.01" aria-hidden="true"><path fill="currentColor" d="M0 137.5A62.5 62.5 0 1 1 125 137.5A62.5 62.5 0 1 1 0 137.5ZM33 137.5A29.5 29.5 0 1 0 92 137.5A29.5 29.5 0 1 0 33 137.5Z"/><path fill="currentColor" d="M92 200V36.11L125 13V200Z"/><path fill="currentColor" d="M137 200V137.5A62.5 62.5 0 0 1 199.5 75H247.63L200.5 108H199.5A29.5 29.5 0 0 0 170 137.5V200Z"/><mask id="dre-e" maskUnits="userSpaceOnUse" x="0" y="0" width="500" height="220"><rect width="500" height="220" fill="#fff"/><path transform="translate(290.88 137.5) rotate(-35)" d="M0 11.88H200V25.88H0Z" fill="#000"/></mask><g mask="url(#dre-e)"><path fill="currentColor" d="M228.38 137.5A62.5 62.5 0 1 1 353.38 137.5A62.5 62.5 0 1 1 228.38 137.5ZM261.38 137.5A29.5 29.5 0 1 0 320.38 137.5A29.5 29.5 0 1 0 261.38 137.5Z"/></g><path transform="translate(290.88 137.5) rotate(-35)" fill="currentColor" d="M-46 -11.88H46V11.88H-46Z"/><path fill="currentColor" d="M271.75 72.39V48.63L335.5 3.99V27.75Z"/></svg></div>
-    <svg class="mark whole" viewBox="-160 -160 320 320" aria-hidden="true"><circle r="160"/></svg>
+    <div class="peak" aria-hidden="true"><svg viewBox="8 34 400 326" style="--i:0"><path d="M8 360V286H52V360Z"/></svg><svg viewBox="8 34 400 326" style="--i:1"><path d="M62 360V226L74 208H112V360Z"/></svg><svg viewBox="8 34 400 326" style="--i:2"><path d="M122 360V252H146V360Z"/></svg><svg viewBox="8 34 400 326" style="--i:3"><path d="M156 360V158L186 136V360Z"/></svg><svg viewBox="8 34 400 326" style="--i:4"><path d="M196 360V112L238 34L274 104L252 168L284 236L262 360Z"/></svg><svg viewBox="8 34 400 326" style="--i:5"><path d="M284 122L318 176L304 214L330 276L316 360H272L294 236L263 170Z"/></svg><svg viewBox="8 34 400 326" style="--i:6"><path d="M328 192L352 214L408 360H326L340 276L315 216Z"/></svg></div>
+    <div class="name" aria-hidden="true"><svg viewBox="0 -44 354.4 144"><path d="M0 100H69.8Q94.3 100 106.7 88.4Q119.2 76.7 119.2 49.9Q119.2 23.2 106.8 11.6Q94.4 0 69.8 0H0ZM35.7 76.6V23.4H60.9Q72.4 23.4 78 28.2Q83.6 33 83.6 49.9Q83.6 66.9 78 71.7Q72.4 76.6 60.9 76.6ZM128.2 100H163.9V64.8H203.6Q223.6 64.8 233.1 56.4Q242.6 48 242.6 32.8Q242.6 17.4 233.6 8.7Q224.7 0 205.6 0H128.2ZM206 100H245.6L209.9 52.9L174 53.4ZM163.9 43.2V23.4H194.7Q201.2 23.4 204 25.8Q206.8 28.2 206.8 33.4Q206.8 38.4 204.1 40.8Q201.3 43.2 194.7 43.2ZM254.6 100H354.4V76.6H290.3V60.7H348.9V38.7H290.3V23.4H354.4V0H254.6ZM290.3 -10V-19L325 -44H354.4V-39.5L313.5 -10Z"/></svg></div>
     <!-- lancement:fin -->
     <noscript><p>Dré a besoin de JavaScript pour calculer les parcours.</p></noscript>
     <p id="launchHelp" hidden></p>
   </div>
   <script>
+    // Rechargement après une mise à jour : on ne rejoue pas l'ouverture.
+    try { if (sessionStorage.getItem('dre-maj')) { sessionStorage.removeItem('dre-maj'); document.getElementById('launch').className = 'quick'; } } catch (e) {}
     // Filet de sécurité : si l'appli n'a pas démarré après 12 s, on le dit et on propose de recharger.
     setTimeout(function () {
       var l = document.getElementById('launch'), p = document.getElementById('launchHelp');
@@ -103,7 +91,7 @@
   <aside id="sheet" data-state="setup" aria-label="Parcours">
     <div id="grab" class="grab"><button id="handle" class="handle" type="button" aria-label="Agrandir ou réduire le panneau"><span></span></button>
       <!-- nom:début (généré par tools/icons.cjs) -->
-      <span class="wordmark" role="img" aria-label="Dré"><svg viewBox="-162 -194 324 356"><g fill="currentColor" transform="rotate(-35)"><path d="M-156.77 -32H156.77A160 160 0 0 1 157.67 27.2H-32V48H152.63A160 160 0 0 1 -156.77 -32Z"/><path transform="translate(54.4 0)" d="M-151.04 -52.8A160 160 0 0 1 151.04 -52.8Z"/></g></svg><svg viewBox="0 3.99 353.38 196.01"><path fill="currentColor" d="M0 137.5A62.5 62.5 0 1 1 125 137.5A62.5 62.5 0 1 1 0 137.5ZM33 137.5A29.5 29.5 0 1 0 92 137.5A29.5 29.5 0 1 0 33 137.5Z"/><path fill="currentColor" d="M92 200V36.11L125 13V200Z"/><path fill="currentColor" d="M137 200V137.5A62.5 62.5 0 0 1 199.5 75H247.63L200.5 108H199.5A29.5 29.5 0 0 0 170 137.5V200Z"/><mask id="dre-e2" maskUnits="userSpaceOnUse" x="0" y="0" width="500" height="220"><rect width="500" height="220" fill="#fff"/><path transform="translate(290.88 137.5) rotate(-35)" d="M0 11.88H200V25.88H0Z" fill="#000"/></mask><g mask="url(#dre-e2)"><path fill="currentColor" d="M228.38 137.5A62.5 62.5 0 1 1 353.38 137.5A62.5 62.5 0 1 1 228.38 137.5ZM261.38 137.5A29.5 29.5 0 1 0 320.38 137.5A29.5 29.5 0 1 0 261.38 137.5Z"/></g><path transform="translate(290.88 137.5) rotate(-35)" fill="currentColor" d="M-46 -11.88H46V11.88H-46Z"/><path fill="currentColor" d="M271.75 72.39V48.63L335.5 3.99V27.75Z"/></svg></span>
+      <span class="wordmark" role="img" aria-label="Dré"><svg viewBox="8 34 400 326"><path d="M8 360V286H52V360ZM62 360V226L74 208H112V360ZM122 360V252H146V360ZM156 360V158L186 136V360ZM196 360V112L238 34L274 104L252 168L284 236L262 360ZM284 122L318 176L304 214L330 276L316 360H272L294 236L263 170ZM328 192L352 214L408 360H326L340 276L315 216Z"/></svg><svg viewBox="0 -44 354.4 144"><path d="M0 100H69.8Q94.3 100 106.7 88.4Q119.2 76.7 119.2 49.9Q119.2 23.2 106.8 11.6Q94.4 0 69.8 0H0ZM35.7 76.6V23.4H60.9Q72.4 23.4 78 28.2Q83.6 33 83.6 49.9Q83.6 66.9 78 71.7Q72.4 76.6 60.9 76.6ZM128.2 100H163.9V64.8H203.6Q223.6 64.8 233.1 56.4Q242.6 48 242.6 32.8Q242.6 17.4 233.6 8.7Q224.7 0 205.6 0H128.2ZM206 100H245.6L209.9 52.9L174 53.4ZM163.9 43.2V23.4H194.7Q201.2 23.4 204 25.8Q206.8 28.2 206.8 33.4Q206.8 38.4 204.1 40.8Q201.3 43.2 194.7 43.2ZM254.6 100H354.4V76.6H290.3V60.7H348.9V38.7H290.3V23.4H354.4V0H254.6ZM290.3 -10V-19L325 -44H354.4V-39.5L313.5 -10Z"/></svg></span>
       <!-- nom:fin -->
     </div>
 
