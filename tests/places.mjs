@@ -18,6 +18,9 @@ const run = (label, extra, test) => {
 const inRange = (r) => check(r.distance >= 11395 && r.distance <= 12605, `distance ${r.distance | 0}`);
 console.log(`${name} : ${g.N} nœuds, composante principale ${Math.round(100 * g.mainSize / g.N)} %   (m. = montées, ar = allers-retours, % = recouvrement)`);
 check(g.mainSize / g.N > 0.9, 'réseau morcelé');
+// Aucun de ces lieux n'est sous le niveau de la mer : une rue à -10 m est une donnée fausse.
+let low = Infinity; for (const e of g.sEle) low = Math.min(low, e);
+console.log(`altitude la plus basse d'une rue : ${low.toFixed(1)} m`); check(low > -5, `rue à ${low.toFixed(0)} m`);
 run('par défaut', {}, (r) => { inRange(r); check(back(r) <= 300, `${back(r)} m d’allers-retours`); check(r.overlap < 0.12, `recouvrement ${r.overlap}`); });
 run('options libres', { avoidReuse: false, avoidSameStreet: false, hillCap: 0 }, inRange);
 run('2 montées au plus', { maxClimbs: 2 }, (r) => { inRange(r); check(r.bigClimbs <= 2, `${r.bigClimbs} montées`); });

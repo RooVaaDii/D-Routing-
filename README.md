@@ -33,7 +33,8 @@ Les modèles d'altitude gratuits ont du « bruit » de quelques mètres. En vill
 1. le modèle de terrain est lissé, et l'IGN (sol nu) est utilisé en France ;
 2. le D+ affiché utilise un **seuil d'hystérésis de 5 m**, comme une montre GPS : une variation n'est comptée qu'une fois confirmée ;
 3. l'optimiseur maximise une **qualité de montée** : une bosse de moins de 6 m ne rapporte rien, une montée de 25 m ou plus compte pleinement. Les parcours en « dents de scie » perdent donc face aux vraies côtes ;
-4. sur les ponts et dans les tunnels, l'altitude est interpolée entre les extrémités, au lieu de suivre le fond de vallée.
+4. sur les ponts et dans les tunnels, l'altitude est interpolée entre les extrémités, au lieu de suivre le fond de vallée ;
+5. en bord de mer, les cases IGN faussées par l'absence de donnée sont écartées et l'altitude du rivage est prolongée sur les quais et jetées.
 
 ## Algorithme (rapide plutôt qu'exact)
 
@@ -74,7 +75,7 @@ node tools/release.mjs      # avant chaque publication
 ```
 node tests/synthetic.mjs                 # moteur sur un relief synthétique
 node tests/goal.mjs                      # objectif dénivelé, relief synthétique
-node tests/places.mjs dulong             # réglages respectés sur un vrai terrain (dulong, montmartre, montmorency, lyon)
+node tests/places.mjs dulong             # réglages respectés sur un vrai terrain (dulong, montmartre, montmorency, lyon, brest)
 node tests/bench.mjs                     # qualité et vitesse de la recherche
 NODE_PATH=$(npm root -g) node tests/app.cjs phone <dossier>   # l'appli dans Chromium : phone, desktop, dulong, pwa, update
 ```

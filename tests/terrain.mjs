@@ -12,6 +12,7 @@ export const PLACES = {
   dulong: [48.88487, 2.31655],   // Paris 17e : départ plat, buttes à 2 km
   montmartre: [48.8867, 2.3431], // départ en haut d'une butte : tout commence par une descente
   montmorency: [48.9885, 2.3225], // coteau boisé, sentiers
+  brest: [48.392, -4.431],       // port du Moulin Blanc : jetées, bord de mer (altitudes de -75 m signalées)
   lyon: [45.7676, 4.8344],       // Croix-Rousse et Fourvière
 };
 

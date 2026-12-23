@@ -222,9 +222,34 @@ export function validateIgn(grid, raw, terrarium) {
     diffs.sort((a, b) => a - b);
     const bias = diffs[diffs.length >> 1];
     if (Math.abs(bias) > 25 || diffs[Math.floor(diffs.length * 0.9)] - diffs[Math.floor(diffs.length * 0.1)] > 120) continue;
-    return { ...grid, data: smoothNaN(data, grid.W, grid.H), fallback: terrarium, bias };
+    return { ...grid, data: smoothNaN(cleanCoast(data, grid.W, grid.H), grid.W, grid.H), fallback: terrarium, bias };
   }
   return null;
+}
+
+/**
+ * Bords de mer. Le service mélange la valeur « pas de donnée » (-99999) aux cases qui touchent le
+ * vide : il en sort des altitudes de -5 à -990 m, donc de faux trous que la recherche prenait pour
+ * des côtes. On écarte cette rangée, puis on prolonge l'altitude du rivage sur ~100 m (quais,
+ * jetées) ; au-delà, le relief mondial prend le relais.
+ */
+export function cleanCoast(data, W, H, rings = 12) {
+  const around = (i, fn) => {
+    const x = i % W, y = (i - x) / W;
+    for (let yy = Math.max(0, y - 1); yy <= y + 1 && yy < H; yy++) for (let xx = Math.max(0, x - 1); xx <= x + 1 && xx < W; xx++) fn(yy * W + xx);
+  };
+  const out = data.slice();
+  let edge = new Set(); // cases vides qui touchent une case valable
+  for (let i = 0; i < data.length; i++) if (data[i] !== data[i]) around(i, (j) => { out[j] = NaN; });
+  for (let i = 0; i < out.length; i++) if (out[i] === out[i] && out[i] < -20) out[i] = NaN; // rien d'aussi bas en France
+  for (let i = 0; i < out.length; i++) if (out[i] !== out[i]) around(i, (j) => { if (out[j] === out[j]) edge.add(i); });
+  for (let r = 0; r < rings && edge.size; r++) {
+    const fill = [...edge].map((i) => { let s = 0, k = 0; around(i, (j) => { if (out[j] === out[j]) { s += out[j]; k++; } }); return [i, s / k]; });
+    for (const [i, v] of fill) out[i] = v;
+    edge = new Set();
+    for (const [i] of fill) around(i, (j) => { if (out[j] !== out[j]) edge.add(j); });
+  }
+  return out;
 }
 
 /** Léger lissage 3×3 qui ignore les cases sans donnée. */
