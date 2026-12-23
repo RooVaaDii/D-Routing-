@@ -104,6 +104,14 @@ const scenarios = {
     const go = await p.locator('#go').boundingBox(); ok(go.y + go.height <= 844, 'bouton Générer visible');
     await p.tap('#hillsBtn'); await p.waitForSelector('#hillList li', { timeout: 40000 }); await p.waitForTimeout(1500); await shot('02-cotes');
     const n = await p.locator('#hillList li').count(); ok(n >= 6, `${n} côtes, dont ${(await p.locator('#hillList b').allTextContents()).slice(0, 4).join(', ')}`);
+    // La liste défile sans agrandir le panneau : une côte du bas s'affiche sur la carte restée visible.
+    const cdp = await p.context().newCDPSession(p), touch = (type, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: 195, y }] });
+    const top = async () => (await p.locator('#sheet').boundingBox()).y, before = await top();
+    for (let k = 0; k < 3; k++) { await touch('touchStart', 720); for (let y = 700; y >= 480; y -= 20) { await touch('touchMove', y); await p.waitForTimeout(16); } await touch('touchEnd'); await p.waitForTimeout(350); }
+    const scrolled = await p.evaluate(() => document.querySelector('#view-hills').scrollTop);
+    ok(scrolled > 150 && Math.abs(await top() - before) < 3, `liste défilée de ${Math.round(scrolled)} px, panneau immobile`);
+    await p.tap(`#hillList li:nth-child(${n - 1}) button`); await p.waitForTimeout(1300); await shot('02b-cote-du-bas');
+    ok(await p.locator(`#hillList li:nth-child(${n - 1}) button.on`).count() === 1 && Math.abs(await top() - before) < 3, `côte du bas choisie, carte visible : ${await text(p, `#hillList li:nth-child(${n - 1}) b`)}`);
     await p.tap('#hillList li:nth-child(2) button'); await p.waitForTimeout(1300); await shot('03-cote-choisie');
     const name = await text(p, '#hillList li:nth-child(2) b');
     let r = await generate(p, '#hillGo'); await shot('04-resultat');

@@ -6,7 +6,7 @@
 //   plafond.
 
 /* release:début */
-const VERSION = '64c1d08e44';
+const VERSION = '84054bff53';
 const SHELL = [
   'assets/anybody.woff2',
   'assets/archivo.woff2',

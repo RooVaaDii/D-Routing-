@@ -3,7 +3,7 @@ import { diag } from './diag.js';
 import { $, wait, reduceMotion, isPhone, fmtInt, fmtKm, store, toast } from './util.js';
 import { maplibregl, createMap, tokens } from './map.js';
 import { Scene } from './scene.js';
-import { getState, setState, visibleBox, onSheetSettle, layout } from './sheet.js';
+import { getState, setState, visibleBox, onSheetSettle, layout, showMap } from './sheet.js';
 import { settings, savePrefs, onSettings } from './controls.js';
 import { initPlace, placeField, reverse, locate } from './place.js';
 import { ensureTerrain, isReady, currentArea, onTerrain, solveRoutes, findHills } from './terrain.js';
@@ -539,7 +539,7 @@ async function openHills() {
 }
 function pickHill(i, { frame = true } = {}) {
   const h = hills[i], old = hillOn;
-  hillOn = i; markHill(i);
+  hillOn = i; showMap(); markHill(i);
   $('hillGo').setAttribute('aria-disabled', 'false');
   const redraw = (k, on) => {
     if (k < 0) return;

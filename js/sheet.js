@@ -43,6 +43,9 @@ export function layout() {
   sheet.style.setProperty('--h', `${height}px`);
 }
 
+/** Rend la carte visible si la feuille la couvre entièrement. */
+export function showMap() { if (isPhone() && snap === 'full') { snap = 'mid'; layout(); } }
+
 export function setState(s) {
   setMini(false);
   state = s;
@@ -116,7 +119,7 @@ for (const v of VIEWS) {
       const dy = y - t0.y;
       if (Math.abs(dy) < 6 && Math.abs(x - t0.x) < 6) return;
       const s = snaps();
-      mode = Math.abs(dy) > Math.abs(x - t0.x) && ((dy > 0 && view.scrollTop <= 0) || (dy < 0 && height < s.full - 2)) ? 'sheet' : 'scroll';
+      mode = Math.abs(dy) > Math.abs(x - t0.x) && ((dy > 0 && view.scrollTop <= 0) || (dy < 0 && height < s.full - 2 && state !== 'hills')) ? 'sheet' : 'scroll'; // côtes du coin : la liste défile, la carte reste visible
       if (mode === 'sheet') begin(y);
     }
     if (mode === 'sheet') { if (e.cancelable) e.preventDefault(); move(y); }
