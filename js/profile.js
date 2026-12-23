@@ -19,6 +19,25 @@ export function grades(route, half = 75) {
   return out;
 }
 
+/**
+ * Découpe un parcours en lames sur une largeur w ; le haut de chacune garde le vrai tracé du terrain.
+ * Y(altitude) → ordonnée ; g : pentes déjà calculées. Renvoie [{ x0, x1, top: [[x, y], …], climb }].
+ */
+export function cut(r, w, { slab, gap, Y, g = grades(r) }) {
+  const D = r.distance || 1, n = Math.max(1, Math.round((w + gap) / (slab + gap))), step = (w + gap) / n, out = [];
+  const at = (d, i) => { const f = Math.min(1, Math.max(0, (d - r.dist[i]) / (r.dist[i + 1] - r.dist[i] || 1))); return r.ele[i] + (r.ele[i + 1] - r.ele[i]) * f; };
+  for (let k = 0, i = 0; k < n; k++) {
+    const x0 = k * step, x1 = x0 + step - gap, d0 = (x0 / w) * D, d1 = (x1 / w) * D;
+    while (i < r.dist.length - 2 && r.dist[i + 1] < d0) i++;
+    const top = [[x0, Y(at(d0, i))]];
+    let sum = 0, m = 0;
+    while (i < r.dist.length - 2 && r.dist[i + 1] < d1) { i++; top.push([(r.dist[i] / D) * w, Y(r.ele[i])]); sum += g[i]; m++; }
+    top.push([x1, Y(at(d1, i))]);
+    out.push({ x0, x1, top, climb: (m ? sum / m : g[i]) >= CLIMB });
+  }
+  return out;
+}
+
 export class Profile {
   constructor(canvas, colors) { this.canvas = canvas; this.c = colors; this.full = document.createElement('canvas'); this.route = null; }
 
@@ -43,19 +62,7 @@ export class Profile {
     x.textAlign = 'center';
     for (let d = stepD; X(d) < w - 18; d += stepD) x.fillText(`${+(d / 1000).toFixed(1)} km`.replace('.', ','), X(d), h - 4);
 
-    // Découpage en lames ; le haut de chacune garde le vrai tracé du terrain.
-    const n = Math.round((w + GAP) / (SLAB + GAP)), step = (w + GAP) / n;
-    const at = (d, i) => { const f = Math.min(1, Math.max(0, (d - r.dist[i]) / (r.dist[i + 1] - r.dist[i] || 1))); return r.ele[i] + (r.ele[i + 1] - r.ele[i]) * f; };
-    this.slabs = [];
-    for (let k = 0, i = 0; k < n; k++) {
-      const x0 = k * step, x1 = x0 + step - GAP, d0 = (x0 / w) * D, d1 = (x1 / w) * D, top = [];
-      while (i < r.dist.length - 2 && r.dist[i + 1] < d0) i++;
-      top.push([x0, Y(at(d0, i))]);
-      let sum = 0, m = 0;
-      while (i < r.dist.length - 2 && r.dist[i + 1] < d1) { i++; top.push([X(r.dist[i]), Y(r.ele[i])]); sum += this.g[i]; m++; }
-      top.push([x1, Y(at(d1, i))]);
-      this.slabs.push({ x0, x1, top, climb: (m ? sum / m : this.g[i]) >= CLIMB });
-    }
+    this.slabs = cut(r, w, { slab: SLAB, gap: GAP, Y, g: this.g });
     this.base = base;
     for (const s of this.slabs) this._slab(x, s, 1);
     // Altitude des sommets marquants (trois au plus, bien séparés).

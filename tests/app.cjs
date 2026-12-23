@@ -1,6 +1,6 @@
 // L'appli réelle dans un navigateur, avec les vrais services. Un scénario par processus :
 //   python3 -m http.server 8080 --bind 127.0.0.1 &
-//   NODE_PATH=$(npm root -g) node tests/app.cjs <phone|desktop|dulong|pwa|update> [dossier de captures]
+//   NODE_PATH=$(npm root -g) node tests/app.cjs <phone|desktop|features|share|dulong|pwa|update> [dossier de captures]
 const { chromium } = require('playwright');
 const fs = require('fs'), os = require('os'), path = require('path');
 const [, , name, OUT = os.tmpdir()] = process.argv, URL0 = process.env.APP_URL || 'http://127.0.0.1:8080/';
@@ -91,6 +91,40 @@ const scenarios = {
     await p.click('#edit'); await p.click('#repsPlus'); await p.click('#repsPlus');
     r = await generate(p); await shot('06-circuit'); ok(r.up > 100 && await p.isVisible('#rClimb'), `circuit : ${r.km} km, +${r.up} m`);
     r = await generate(p, '#again'); ok(r.up > 100, 'chercher d’autres variantes');
+  },
+  /** Côtes du coin, points d'eau, arrivée ailleurs. */
+  async features(b) {
+    const { p, shot } = await open(b, phone, { start: { lat: 48.88487, lng: 2.31655, label: '19 Rue Dulong, Paris' } });
+    await shot('01-accueil');
+    const go = await p.locator('#go').boundingBox(); ok(go.y + go.height <= 844, 'bouton Générer visible');
+    await p.tap('#hillsBtn'); await p.waitForSelector('#hillList li', { timeout: 40000 }); await p.waitForTimeout(1500); await shot('02-cotes');
+    const n = await p.locator('#hillList li').count(); ok(n >= 6, `${n} côtes, dont ${(await p.locator('#hillList b').allTextContents()).slice(0, 4).join(', ')}`);
+    await p.tap('#hillList li:nth-child(2) button'); await p.waitForTimeout(1300); await shot('03-cote-choisie');
+    const name = await text(p, '#hillList li:nth-child(2) b');
+    let r = await generate(p, '#hillGo'); await shot('04-resultat');
+    ok(r.km >= 11.4 && r.km <= 12.6, `sortie autour de ${name} : ${r.km} km, +${r.up} m`);
+    ok(await p.isVisible('#pois'), `sur le parcours : ${await text(p, '#pois')}`);
+    await p.tap('#pois button:nth-child(2)'); await p.waitForTimeout(300);
+    ok(await p.locator('.pin-poi').count() > 0, `${await p.locator('.pin-poi').count()} repères sur la carte`); await shot('05-eau');
+    await p.tap('#edit'); await p.waitForTimeout(500); ok((await text(p, '#hillPick b')) === name, 'la côte reste choisie'); await p.tap('#hillClear');
+    await p.tap('#endBtn'); await p.waitForTimeout(500); await p.fill('#endInput', 'gare du nord paris'); await p.waitForSelector('#endSuggestions li', { timeout: 8000 });
+    await p.tap('#endSuggestions li'); await p.waitForTimeout(1500); await shot('06-arrivee');
+    r = await generate(p); await shot('07-arrivee-resultat'); ok(r.km >= 11.4 && r.km <= 12.6 && await p.locator('.pin-end').count() === 1, `jusqu’à ${await p.inputValue('#endInput')} : ${r.km} km, +${r.up} m`);
+  },
+  /** Affiche et lien : le parcours reçu est le même, sur un appareil vierge. */
+  async share(b) {
+    const { p, shot } = await open(b, phone, { start: { lat: 48.88487, lng: 2.31655, label: '19 Rue Dulong, Paris' } });
+    const r = await generate(p);
+    await p.evaluate(() => { navigator.canShare = () => true; navigator.share = async (d) => { window.sent = { url: d.url, text: d.text, files: d.files?.map((f) => [f.name, f.type, f.size]) }; }; });
+    await p.tap('#share'); await p.waitForFunction(() => document.querySelector('#shareImg').complete && document.querySelector('#shareImg').naturalWidth, null, { timeout: 10000 }); await p.waitForTimeout(300); await shot('01-partage');
+    fs.writeFileSync(path.join(OUT, 'share-affiche.png'), Buffer.from((await p.evaluate(async () => { const c = document.createElement('canvas'), i = document.querySelector('#shareImg'); c.width = i.naturalWidth; c.height = i.naturalHeight; c.getContext('2d').drawImage(i, 0, 0); return c.toDataURL('image/png'); })).split(',')[1], 'base64'));
+    await p.tap('#sharePic'); await p.waitForTimeout(300); const pic = await p.evaluate(() => window.sent); ok(pic?.files?.[0][1] === 'image/png' && pic.files[0][2] > 30000, `image envoyée : ${pic?.files?.[0].join(', ')}`);
+    await p.tap('#share'); await p.waitForTimeout(800); await p.tap('#shareLink'); await p.waitForTimeout(300);
+    const { url, text: msg } = await p.evaluate(() => window.sent); ok(url.length < 4000, `lien de ${url.length} caractères, « ${msg} »`);
+    const c2 = await b.newContext({ ...phone, serviceWorkers: 'block' }), q = await c2.newPage(); q.on('pageerror', (e) => ok(false, e.message));
+    await q.goto(url); await ready(q); await q.waitForTimeout(2600); await q.screenshot({ path: path.join(OUT, 'share-02-recu.png') });
+    ok(await state(q) === 'result' && num(await text(q, '#rUp')) === r.up && num(await text(q, '#rDist')) === r.km, `reçu à l’identique : ${await text(q, '#rDist')} km, ${await text(q, '#rUp')} m`);
+    ok(!(await q.url()).includes('#p='), 'adresse nettoyée'); await q.tap('#edit'); await q.waitForTimeout(500); ok(await state(q) === 'setup', 'modifiable');
   },
   /** Cas signalé : 19 rue Dulong, 20 km ±10 %, une même côte 1 fois ; animations réduites. */
   async dulong(b) {

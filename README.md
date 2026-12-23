@@ -13,6 +13,10 @@ En ligne : https://roovaadii.github.io/D-Routing-/
 - **Type de sortie**
   - *Parcours varié* : une boucle qui enchaîne les vraies montées du coin.
   - *Répétitions de côte* : en « Auto », la meilleure côte du coin, montée autant de fois que la distance (ou le dénivelé visé) le demande ; avec N montées par côte, un circuit de plusieurs côtes, chacune montée N fois.
+- **Arrivée ailleurs** : finir à une gare, ou rentrer du travail ; 9 km au plus à vol d'oiseau entre les deux.
+- **Côtes du coin** : les 12 plus belles montées autour du départ, avec nom, longueur, pente et profil ; la sortie se construit autour de celle qu'on touche.
+- **Points d'eau et toilettes** à moins de 70 m du parcours, avec le kilomètre du premier point d'eau.
+- **Partage** : un lien qui contient tout le parcours (rien n'est stocké sur un serveur), et une affiche avec tracé, profil et chiffres.
 - **Options** (pondérations, pas interdictions) : remonter une même côte 1 fois / 2 / 3 / sans limite et nombre de montées au plus 2 / 3 / 5 / sans limite (parcours varié), ne pas repasser par le même tronçon, ne pas revenir sur une rue déjà prise (même nom OSM, même sur une autre portion), éviter les escaliers. Surface : mixte, route ou chemin.
 - **Résultat** : D+ / D−, altitude min–max, D+/km, nombre de montées, profil altimétrique interactif synchronisé avec la carte, 3 variantes, export **GPX**.
 - **Recherche visible** : vague de petites tuiles pendant le téléchargement, rues qui apparaissent à leur arrivée, courbes de niveau dévoilées depuis le départ, parcours testés qui se dessinent puis s'éliminent jusqu'aux 3 retenus. Rejouée en accéléré si le terrain est déjà là ; réduite au minimum si le système demande moins d'animations.
@@ -26,6 +30,7 @@ En ligne : https://roovaadii.github.io/D-Routing-/
 | Altitude en France | IGN RGE ALTI (modèle du **sol nu**, licence ouverte), via le WMS de la Géoplateforme |
 | Altitude ailleurs / secours | Tuiles Terrarium (Mapzen / AWS Open Data : SRTM, etc.) |
 | Adresses | Géoplateforme (Base adresse nationale, IGN) en France ; Nominatim (OpenStreetMap) ailleurs |
+| Points d'eau, toilettes | OpenStreetMap, couche *poi* des mêmes tuiles |
 | Fond de carte | Tuiles vectorielles OpenFreeMap (OpenMapTiles / OpenStreetMap), affichées par MapLibre GL JS (copié dans `vendor/`) avec un style maison |
 
 ## Comment le D+ est calculé (et pourquoi c'est fiable)
@@ -35,7 +40,7 @@ Les modèles d'altitude gratuits ont du « bruit » de quelques mètres. En vill
 1. le modèle de terrain est lissé, et l'IGN (sol nu) est utilisé en France ;
 2. le D+ affiché utilise un **seuil d'hystérésis de 5 m**, comme une montre GPS : une variation n'est comptée qu'une fois confirmée ;
 3. l'optimiseur maximise une **qualité de montée** : une bosse de moins de 6 m ne rapporte rien, une montée de 25 m ou plus compte pleinement. Les parcours en « dents de scie » perdent donc face aux vraies côtes ;
-4. sur les ponts et dans les tunnels, l'altitude est interpolée entre les extrémités, au lieu de suivre le fond de vallée ;
+4. sur les ponts et dans les tunnels, galeries et puits de secours compris, l'altitude est interpolée entre les extrémités, au lieu de suivre le fond de vallée ;
 5. en bord de mer, les cases IGN faussées par l'absence de donnée sont écartées et l'altitude du rivage est prolongée sur les quais et jetées.
 
 ## Algorithme (rapide plutôt qu'exact)
@@ -57,6 +62,7 @@ Aucune compilation : modules JavaScript natifs, bibliothèques copiées dans `ve
 |---|---|
 | `js/app.js` | Chef d'orchestre : départ, préchargement, génération, résultat |
 | `js/sheet.js`, `js/controls.js`, `js/place.js`, `js/results.js`, `js/profile.js` | Interface : feuille, réglages, adresse, résultats, profil |
+| `js/hills.js`, `js/pois.js`, `js/share.js` | Côtes du coin ; eau et toilettes ; lien et affiche |
 | `js/map.js`, `js/scene.js` | Fond de carte ; tout ce qui s'anime dessus (deux calques WebGL) |
 | `js/terrain.js` ↔ `js/worker.js` | Dialogue avec le Web Worker, qui charge le terrain et cherche les parcours |
 | `js/ofmnet.js`, `js/elevation.js`, `js/graph.js`, `js/router.js` | Réseau, altitudes, graphe, recherche |
@@ -65,7 +71,7 @@ Aucune compilation : modules JavaScript natifs, bibliothèques copiées dans `ve
 
 ## Style
 
-Il découle du logo : lames droites séparées par 3 px, coupes nettes, noir franc, aucun arrondi. L'orange est réservé à la pente et au tracé. Le curseur et le profil sont faits de lames, comme le symbole ; le bouton principal a le pan coupé d'un de ses immeubles. Grands chiffres en Anybody (comme le mot du logo), tout le reste en Archivo.
+Il découle du logo : lames droites séparées par 3 px, coupes nettes, noir franc, aucun arrondi. L'orange est réservé à la pente et au tracé. Le profil est fait de lames, comme le symbole ; le curseur est une règle graduée à aiguille fine ; le bouton principal a le pan coupé d'un de ses immeubles. Grands chiffres en Anybody (comme le mot du logo), tout le reste en Archivo.
 
 ## Lancer en local, publier
 
@@ -82,6 +88,7 @@ node tools/release.mjs      # avant chaque publication
 node tests/synthetic.mjs                 # moteur sur un relief synthétique
 node tests/goal.mjs                      # objectif dénivelé, relief synthétique
 node tests/places.mjs dulong             # réglages respectés sur un vrai terrain (dulong, montmartre, montmorency, lyon, brest)
+node tests/features.mjs lyon             # côte imposée, arrivée ailleurs, tunnels
 node tests/bench.mjs                     # qualité et vitesse de la recherche
-NODE_PATH=$(npm root -g) node tests/app.cjs phone <dossier>   # l'appli dans Chromium : phone, desktop, dulong, pwa, update
+NODE_PATH=$(npm root -g) node tests/app.cjs phone <dossier>   # l'appli dans Chromium : phone, desktop, features, share, dulong, pwa, update
 ```

@@ -30,7 +30,7 @@
   --map-place: #3B3C40;
 
   --font: "Archivo", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --slabs: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 297.8 100' preserveAspectRatio='none'%3E%3Cpath d='M0 100V90.0L7.8 89.4V100ZM10 100V89.1L17.8 88.1V100ZM20 100V87.7L27.8 86.5V100ZM30 100V86.1L37.8 84.6V100ZM40 100V84.2L47.8 82.6V100ZM50 100V82.2L57.8 80.5V100ZM60 100V80.0L67.8 78.2V100ZM70 100V77.7L77.8 75.8V100ZM80 100V75.2L87.8 73.2V100ZM90 100V72.7L97.8 70.6V100ZM100 100V70.0L107.8 67.9V100ZM110 100V67.3L117.8 65.1V100ZM120 100V64.5L127.8 62.2V100ZM130 100V61.5L137.8 59.2V100ZM140 100V58.5L147.8 56.2V100ZM150 100V55.5L157.8 53.0V100ZM160 100V52.3L167.8 49.8V100ZM170 100V49.1L177.8 46.6V100ZM180 100V45.8L187.8 43.2V100ZM190 100V42.5L197.8 39.8V100ZM200 100V39.1L207.8 36.4V100ZM210 100V35.6L217.8 32.9V100ZM220 100V32.1L227.8 29.3V100ZM230 100V28.5L237.8 25.7V100ZM240 100V24.9L247.8 22.0V100ZM250 100V21.2L257.8 18.3V100ZM260 100V17.5L267.8 14.5V100ZM270 100V13.7L277.8 10.7V100ZM280 100V9.8L287.8 6.8V100ZM290 100V5.9L297.8 2.9V100Z'/%3E%3C/svg%3E");
+  --needle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 11 36'%3E%3Cpath d='M0 0H11V5L6.25 10V36H4.75V10L0 5Z' fill='%23111214'/%3E%3C/svg%3E");
   --ease: cubic-bezier(.3, .7, .1, 1);
   --gap: 3px; /* interstice entre les lames */
   --display: "Anybody", var(--font);
@@ -65,14 +65,14 @@ small { font-size: 13px; color: var(--sub); }
 .wordmark { display: flex; align-items: flex-end; gap: 9px; color: var(--ink); }
 .wordmark svg { display: block; height: 25px; fill: currentColor; } .wordmark svg:first-child { height: 32px; }
 .views { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-.view { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.view { flex: 1 1 auto; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .view.enter > .inner { animation: view-in .28s ease both; }
 .inner { padding: 10px 20px 16px; }
 @keyframes view-in { from { opacity: 0; } }
 
 .foot { flex: none; position: relative; padding: 10px 20px 20px; background: var(--bg); box-shadow: 0 -1px 0 var(--rule); }
 .foot-row { display: none; gap: 8px; }
-#sheet[data-state="setup"] [data-for="setup"], #sheet[data-state="search"] [data-for="search"], #sheet[data-state="result"] [data-for="result"] { display: flex; }
+#sheet[data-state="setup"] [data-for="setup"], #sheet[data-state="hills"] [data-for="hills"], #sheet[data-state="search"] [data-for="search"], #sheet[data-state="result"] [data-for="result"] { display: flex; }
 .status { font-size: 13px; color: var(--sub); padding-bottom: 9px; font-variant-numeric: tabular-nums; }
 .status:empty { display: none; }
 .status.error { color: var(--accent-text); font-weight: 600; }
@@ -87,6 +87,7 @@ small { font-size: 13px; color: var(--sub); }
 .btn { flex: 1; box-shadow: inset 0 0 0 1px var(--rule); background: var(--bg); font-weight: 600; }
 .cta:active, .btn:active { transform: scale(.975); }
 .cta[aria-disabled="true"] { background: var(--soft); color: var(--sub); }
+.btn-icon { flex: 0 0 50px; display: grid; place-items: center; }
 .text-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 600; font-size: 14.5px; }
 
 /* --- Départ -------------------------------------------------------------------------------- */
@@ -105,6 +106,23 @@ small { font-size: 13px; color: var(--sub); }
 .last { width: 100%; min-height: 44px; margin-top: 4px; padding: 0 14px; display: flex; align-items: center; gap: 8px; font-size: 14px; text-align: left; }
 .last span { color: var(--sub); } .last b { flex: 1; font-weight: 600; font-variant-numeric: tabular-nums; } .last svg { color: var(--sub); }
 
+#endForm { margin-top: var(--gap); }
+.actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap); margin-top: var(--gap); }
+.actions button { min-height: 40px; background: var(--soft); font-size: 14px; font-weight: 600; }
+.actions button:active { background: var(--ink); color: #fff; }
+.actions button:only-child, .actions button[hidden] + button { grid-column: 1 / -1; }
+.picked { display: flex; align-items: center; gap: 8px; margin-top: var(--gap); padding-left: 14px; background: var(--ink); color: #fff; font-size: 14px; }
+.picked b { flex: 1; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.picked button { width: 44px; height: 44px; display: grid; place-items: center; }
+
+/* --- Côtes du coin --------------------------------------------------------------------------- */
+.hills { margin-top: 12px; display: grid; gap: var(--gap); }
+.hills button { width: 100%; min-height: 60px; padding: 8px 12px; display: grid; grid-template-columns: 54px 1fr auto; align-items: center; gap: 12px; text-align: left; background: var(--soft); }
+.hills svg { display: block; width: 54px; height: 34px; }
+.hills b { display: block; font-size: 15px; font-weight: 700; line-height: 1.25; } .hills small { display: block; font-variant-numeric: tabular-nums; }
+.hills strong { font-size: 17px; font-weight: 800; font-stretch: 112%; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hills button.on { background: var(--ink); color: #fff; } .hills button.on small { color: rgba(255,255,255,.72); }
+
 /* --- Objectif ------------------------------------------------------------------------------- */
 .goal-row, .tol-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .goal-row { margin-top: 16px; }
@@ -114,16 +132,18 @@ small { font-size: 13px; color: var(--sub); }
 .tol-row p > span, .opt p { font-size: 15px; }
 .tol-row small, .opt small { display: block; margin-top: 1px; font-variant-numeric: tabular-nums; }
 
-/* Curseur en lames : la pente se remplit jusqu'à la valeur choisie. Le bouton visible est une barre
-   fine, mais sa zone de prise fait 40 px. */
-.ramp { position: relative; margin-top: 10px; --at: calc(20px + (100% - 40px) * var(--pct, .25)); }
-.ramp::before { content: ""; position: absolute; inset: 0 0 6px; background: linear-gradient(90deg, var(--ink) var(--at), var(--rule) var(--at));
-  -webkit-mask: var(--slabs) 0 0 / 100% 100% no-repeat; mask: var(--slabs) 0 0 / 100% 100% no-repeat; }
-input[type=range] { -webkit-appearance: none; appearance: none; display: block; position: relative; width: 100%; height: 56px; background: none; touch-action: pan-y; cursor: pointer; }
-input[type=range]::-webkit-slider-runnable-track { height: 56px; background: none; }
-input[type=range]::-moz-range-track { height: 56px; background: none; }
-input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 40px; height: 56px; border: none; background: linear-gradient(var(--ink), var(--ink)) 50% 0 / 4px 100% no-repeat, linear-gradient(var(--bg), var(--bg)) 50% 0 / 10px 100% no-repeat; }
-input[type=range]::-moz-range-thumb { width: 40px; height: 56px; border: none; border-radius: 0; background: linear-gradient(var(--ink), var(--ink)) 50% 0 / 4px 100% no-repeat, linear-gradient(var(--bg), var(--bg)) 50% 0 / 10px 100% no-repeat; }
+/* Curseur : une règle graduée (traits posés par js/controls.js) et une aiguille fine. La zone de prise
+   de l'aiguille fait 44 px ; elle déborde de chaque côté pour aller d'un bout à l'autre de la règle. */
+.ruler { position: relative; height: 52px; margin-top: 6px; }
+.ruler svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.ruler line { stroke: #B9B9B6; stroke-width: 1; } .ruler line.on { stroke: var(--ink); }
+.ruler text { font: 500 10.5px var(--font); fill: var(--sub); text-anchor: middle; font-variant-numeric: tabular-nums; }
+input[type=range] { -webkit-appearance: none; appearance: none; display: block; position: absolute; left: -22px; top: 0; width: calc(100% + 44px); height: 44px; background: none; touch-action: pan-y; cursor: pointer; }
+input[type=range]::-webkit-slider-runnable-track { height: 44px; background: none; }
+input[type=range]::-moz-range-track { height: 44px; background: none; }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 44px; height: 44px; border: none; background: var(--needle) 50% 0 / 11px 36px no-repeat; }
+input[type=range]::-moz-range-thumb { width: 44px; height: 44px; border: none; border-radius: 0; background: var(--needle) 50% 0 / 11px 36px no-repeat; }
+input[type=range]:focus-visible { outline: none; } input[type=range]:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--ink); outline-offset: -4px; }
 
 /* Choix : des lames côte à côte ; la noire glisse vers le choix touché (--i, --n posés par js/controls.js) */
 .seg { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: var(--gap); flex: none; }
@@ -208,15 +228,36 @@ h2 { font-size: 18px; font-weight: 800; font-stretch: 112%; letter-spacing: -.01
 .install { margin: 8px 0; padding: 14px; background: var(--soft); font-size: 14px; }
 .install svg { vertical-align: -3px; } .install div { display: flex; gap: 8px; margin-top: 12px; } .install .btn { min-height: 44px; font-size: 14.5px; }
 
+/* Points d'eau et toilettes : chaque bouton affiche ou masque ses repères */
+.pois { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap); margin-top: 14px; }
+.pois button { min-height: 44px; padding: 0 12px; display: flex; align-items: center; gap: 9px; background: var(--soft); font-size: 14px; font-weight: 600; text-align: left; }
+.pois button[aria-pressed=true] { background: var(--ink); color: #fff; }
+.pois button:disabled { color: var(--sub); background: var(--soft); cursor: default; }
+.pois button:only-of-type { grid-column: 1 / -1; }
+
+.share { width: min(400px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); margin: auto; padding: 0 18px 18px; border: none; background: var(--bg); color: var(--ink); overflow: auto; }
+.share::backdrop { background: rgba(17,18,20,.6); }
+.share header { position: relative; display: flex; align-items: center; height: 52px; } .share header .clear { right: -12px; top: 4px; }
+.share img { display: block; width: 100%; aspect-ratio: 4 / 5; background: var(--map-land); }
+.share .foot-row { display: flex; margin-top: 12px; } .share .btn, .share .cta { flex: 1; font-size: 15px; }
+
 /* --- Carte ------------------------------------------------------------------------------------- */
 .maplibregl-map { font-family: var(--font); }
 .maplibregl-ctrl-attrib { font-size: 10.5px; color: var(--sub); background: rgba(255,255,255,.82) !important; } .maplibregl-ctrl-attrib a { color: var(--sub); }
 .maplibregl-ctrl-group { border-radius: 0 !important; box-shadow: 0 1px 2px rgba(17,18,20,.06), 0 4px 16px rgba(17,18,20,.12) !important; overflow: hidden; }
 .maplibregl-ctrl-group button { width: 40px; height: 40px; }
 .maplibregl-ctrl-bottom-right .maplibregl-ctrl { margin: 0 16px 16px 0; } .maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib { margin: 0; }
+.pin-start, .pin-end { z-index: 2; }
 .pin-start { width: 21px; height: 21px; background: var(--ink); border: 4px solid #fff; box-shadow: 0 1px 6px rgba(17,18,20,.4); cursor: grab; }
 .pin-start::before { content: ""; position: absolute; inset: -16px; } /* zone de prise confortable au doigt */
 .pin-start::after { content: ""; position: absolute; inset: -4px; border: 2px solid var(--ink); opacity: 0; pointer-events: none; }
+.pin-end { width: 21px; height: 21px; background: #fff; border: 5px solid var(--ink); outline: 3px solid #fff; box-shadow: 0 1px 8px rgba(17,18,20,.5); cursor: grab; }
+.pin-end::before { content: ""; position: absolute; inset: -16px; }
+.pin-poi { width: 20px; height: 20px; display: grid; place-items: center; background: var(--ink); color: #fff; outline: 1.5px solid #fff; pointer-events: none; transition: width .2s, height .2s; }
+/* Vue d'ensemble : de simples points, pour ne pas cacher le tracé ; les icônes viennent en s'approchant */
+.far .pin-poi { width: 6px; height: 6px; } .far .pin-poi svg { display: none; }
+.far .pin-poi.wc { background: #fff; box-shadow: inset 0 0 0 1.5px var(--ink); }
+.pin-poi svg { width: 13px; height: 13px; }
 .pin-start.drop { animation: drop .45s var(--ease); }
 .searching .pin-start::after { animation: ring 2s infinite cubic-bezier(.2,.5,.4,1); }
 @keyframes drop { from { box-shadow: 0 0 0 26px rgba(17,18,20,0); border-width: 0; } 40% { box-shadow: 0 0 0 12px rgba(17,18,20,.14); } }

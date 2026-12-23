@@ -63,7 +63,7 @@ export function ensureTerrain(center, radius) {
     if (m.phase === 'log') diag.log(m.msg);
     else if (loading === z) onPhase(m.phase, m);
   }, 45000, 'Le terrain ne répond pas. Vérifie ta connexion et réessaie.').then((r) => {
-    Object.assign(z, { demSource: r.demSource });
+    Object.assign(z, { demSource: r.demSource, pois: r.pois });
     area = z; if (loading === z) loading = null;
     diag.log(`graphe : ${r.nodes} nœuds, ${r.edges} arêtes en ${Math.round(r.ms)} ms`);
     onPhase('ready', z);
@@ -75,3 +75,7 @@ export function ensureTerrain(center, radius) {
 
 export const solveRoutes = (params, onProgress) =>
   call({ type: 'solve', params }, onProgress, 30000, 'La recherche ne répond plus. Réessaie.').then((m) => m.result);
+
+/** Les plus belles côtes de la zone chargée. */
+export const findHills = (params) =>
+  call({ type: 'hills', params }, () => {}, 20000, 'La recherche des côtes ne répond plus. Réessaie.').then((m) => m.result);

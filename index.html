@@ -105,6 +105,14 @@
           <button type="button" id="clear" class="clear" aria-label="Effacer" hidden><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="m3 3 10 10M13 3 3 13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
         </form>
         <ul id="suggestions" class="suggestions" role="listbox" aria-label="Lieux proposés" hidden></ul>
+        <form id="endForm" class="address" autocomplete="off" role="search" hidden>
+          <input id="endInput" type="text" inputmode="search" enterkeyhint="search" placeholder="Arrivée : adresse, lieu ou point sur la carte" aria-label="Arrivée"
+            role="combobox" aria-expanded="false" aria-controls="endSuggestions" aria-autocomplete="list" autocapitalize="off" spellcheck="false">
+          <button type="button" id="endClear" class="clear" aria-label="Retirer l’arrivée"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="m3 3 10 10M13 3 3 13" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg></button>
+        </form>
+        <ul id="endSuggestions" class="suggestions" role="listbox" aria-label="Lieux proposés" hidden></ul>
+        <div id="hillPick" class="picked" hidden><span>Autour de la côte</span><b></b><button type="button" id="hillClear" aria-label="Ne plus imposer cette côte"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="m3 3 10 10M13 3 3 13" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg></button></div>
+        <div class="actions"><button type="button" id="endBtn">Arrivée ailleurs</button><button type="button" id="hillsBtn">Côtes du coin</button></div>
         <button type="button" id="lastRoute" class="last" hidden><span>Dernier parcours</span><b></b><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
 
         <div class="goal-row">
@@ -114,7 +122,8 @@
             <label><input type="radio" name="goal" value="up"><span>Dénivelé</span></label>
           </div>
         </div>
-        <div class="ramp">
+        <div class="ruler">
+          <svg id="scale" aria-hidden="true"></svg>
           <input id="dist" type="range" min="2" max="42" step="0.5" value="12" aria-label="Distance en kilomètres">
           <input id="up" type="range" min="50" max="1500" step="10" value="300" aria-label="Dénivelé positif visé en mètres" hidden>
         </div>
@@ -182,6 +191,13 @@
         </details>
       </div></section>
 
+      <!-- Côtes du coin --------------------------------------------------->
+      <section class="view" id="view-hills" hidden><div class="inner">
+        <h2 id="hillsTitle">Côtes du coin</h2>
+        <p class="note" id="hillsNote"></p>
+        <ul id="hillList" class="hills"></ul>
+      </div></section>
+
       <!-- 2. Recherche ------------------------------------------------------>
       <section class="view" id="view-search" hidden><div class="inner">
         <h2 id="searchTitle">Chargement du terrain</h2>
@@ -208,6 +224,8 @@
         <p class="goal-note" id="rGoal" hidden></p>
         <ul class="climbs" id="rClimb" hidden></ul>
         <dl class="facts" id="rFacts"></dl>
+        <div class="pois" id="pois" hidden><button type="button" data-poi="water" aria-pressed="true"></button><button type="button" data-poi="wc" aria-pressed="false"></button></div>
+        <p class="note" id="poiNote" hidden></p>
         <button id="again" class="text-btn" type="button"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.7-4M12 1.5V4.3H9.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>Chercher d’autres variantes</button>
         <div id="install" class="install" hidden><p></p><div><button type="button" id="installGo" class="btn">Installer</button><button type="button" id="installNo" class="btn">Non merci</button></div></div>
         <p class="source" id="source"></p>
@@ -217,11 +235,19 @@
     <footer class="foot">
       <p id="status" class="status" role="status"></p>
       <div class="foot-row" data-for="setup"><button id="go" class="cta" type="button">Générer le parcours</button></div>
+      <div class="foot-row" data-for="hills"><button id="hillsBack" class="btn" type="button">Retour</button><button id="hillGo" class="cta" type="button" aria-disabled="true">Construire la sortie</button></div>
       <div class="foot-row" data-for="search"><button id="cancel" class="btn" type="button">Annuler</button></div>
-      <div class="foot-row" data-for="result"><button id="edit" class="btn" type="button">Modifier</button><button id="gpx" class="cta" type="button">Exporter en GPX</button></div>
+      <div class="foot-row" data-for="result"><button id="edit" class="btn" type="button">Modifier</button><button id="share" class="btn btn-icon" type="button" aria-label="Partager"><svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path d="M8 10V1.6M4.8 4.6 8 1.4l3.2 3.2M5 7H2.8v7.2h10.4V7H11" fill="none" stroke="currentColor" stroke-width="1.7"/></svg></button><button id="gpx" class="cta" type="button">Exporter en GPX</button></div>
       <span id="bar" class="bar" aria-hidden="true"></span>
     </footer>
   </aside>
+
+  <dialog id="shareBox" class="share" aria-label="Partager le parcours">
+    <header><h2>Partager</h2><button type="button" id="shareClose" class="clear" aria-label="Fermer"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="m3 3 10 10M13 3 3 13" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg></button></header>
+    <img id="shareImg" alt="Image du parcours : tracé, profil et chiffres">
+    <p class="note">Le lien et l’image montrent le point de départ.</p>
+    <div class="foot-row"><button type="button" id="shareLink" class="btn">Envoyer le lien</button><button type="button" id="sharePic" class="cta">Envoyer l’image</button></div>
+  </dialog>
 
   <div id="toast" class="toast" role="status" hidden><span></span><button type="button"></button></div>
 
@@ -240,6 +266,9 @@
   <link rel="modulepreload" href="js/results.js">
   <link rel="modulepreload" href="js/profile.js">
   <link rel="modulepreload" href="js/gpx.js">
+  <link rel="modulepreload" href="js/hills.js">
+  <link rel="modulepreload" href="js/pois.js">
+  <link rel="modulepreload" href="js/share.js">
   <link rel="modulepreload" href="js/pwa.js">
   <link rel="modulepreload" href="vendor/maplibre/maplibre-gl-shared.mjs">
   <!-- modules:fin -->

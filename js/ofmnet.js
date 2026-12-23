@@ -132,6 +132,7 @@ export async function loadNetwork(center, radius, { onTile, onStart, signal } = 
 
   const lines = [];   // { pts: [[x, y, bord?]], tags, level }
   const names = [];   // segments nommés : [x0, y0, x1, y1, nom]
+  const pois = [];    // points d'eau et toilettes : { type: 'water' | 'wc', lat, lon }
   let done = 0, next = 0;
   await Promise.all(Array.from({ length: PARALLEL }, async () => {
     while (next < jobs.length) {
@@ -139,11 +140,11 @@ export async function loadNetwork(center, radius, { onTile, onStart, signal } = 
       const url = tpl.replace('{z}', Z).replace('{x}', t.x).replace('{y}', t.y);
       const buf = await fetchRetry(url, { signal });
       const from = lines.length;
-      if (buf) decodeTile(buf, t.x, t.y, lines, names, circle);
+      if (buf) decodeTile(buf, t.x, t.y, lines, names, circle, pois);
       onTile?.({ done: ++done, total, index: i, lines: drawable(lines, from, cx, cy, k) });
     }
   }));
-  return { elements: nodeAndExport(lines, names), tiles: total };
+  return { elements: nodeAndExport(lines, names), tiles: total, pois };
 }
 
 /** Rues d'une tuile pour l'affichage : segments à plat, en mètres ; trottoirs et allées écartés. */
@@ -159,7 +160,9 @@ function drawable(lines, from, cx, cy, k) {
   return Float32Array.from(out);
 }
 
-function decodeTile(buf, tx, ty, lines, names, circle) {
+const POI = { drinking_water: 'water', toilets: 'wc' };
+
+function decodeTile(buf, tx, ty, lines, names, circle, pois) {
   const inCircle = (pts) => pts.some((p) => (p[0] - circle.cx) ** 2 + (p[1] - circle.cy) ** 2 <= circle.r2);
   const vt = new VectorTile(new Pbf(buf));
   const ox = tx * EXT, oy = ty * EXT;
@@ -177,6 +180,14 @@ function decodeTile(buf, tx, ty, lines, names, circle) {
         if (inCircle(pts)) lines.push({ pts, tags, level });
       }
     }
+  }
+  const Q = vt.layers.poi;
+  for (let i = 0; Q && i < Q.length; i++) {
+    const f = Q.feature(i), type = POI[f.properties.subclass];
+    if (!type || f.type !== 1) continue;
+    const p = f.loadGeometry()[0][0];
+    if (p.x < 0 || p.y < 0 || p.x >= EXT || p.y >= EXT) continue; // le tampon appartient à la tuile voisine
+    pois.push({ type, lat: +y2lat(oy + p.y).toFixed(6), lon: +x2lon(ox + p.x).toFixed(6) });
   }
   const N = vt.layers.transportation_name;
   for (let i = 0; N && i < N.length; i++) {

@@ -24,9 +24,9 @@ ${pts.join('\n')}
  * Ouvre le fichier par un simple lien de téléchargement. Surtout pas navigator.share() : sur iPhone,
  * c'est l'aperçu du fichier qui propose « Ouvrir dans Suunto », pas le menu Partager.
  */
-export function saveFile(text, filename) {
+export function saveFile(text, filename, type = 'application/gpx+xml') {
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([text], { type: 'application/gpx+xml' }));
+  a.href = URL.createObjectURL(new Blob([text], { type }));
   a.download = filename;
   document.body.appendChild(a);
   a.click();

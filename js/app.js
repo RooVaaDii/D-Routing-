@@ -1,22 +1,30 @@
 // Chef d'orchestre : relie la carte, la feuille, le terrain et la recherche.
 import { diag } from './diag.js';
-import { $, wait, reduceMotion, isPhone, fmtInt, fmtKm, store } from './util.js';
+import { $, wait, reduceMotion, isPhone, fmtInt, fmtKm, store, toast } from './util.js';
 import { maplibregl, createMap, tokens } from './map.js';
 import { Scene } from './scene.js';
 import { getState, setState, visibleBox, onSheetSettle, layout } from './sheet.js';
 import { settings, savePrefs, onSettings } from './controls.js';
-import { initPlace, setPlaceLabel, reverse, locate } from './place.js';
-import { ensureTerrain, isReady, currentArea, onTerrain, solveRoutes } from './terrain.js';
+import { initPlace, placeField, reverse, locate } from './place.js';
+import { ensureTerrain, isReady, currentArea, onTerrain, solveRoutes, findHills } from './terrain.js';
 import { initResults, setResults, show, drawProfile, currentRoute, currentIndex, allRoutes, rememberResults, lastResults } from './results.js';
+import { renderHills, markHill, hillName } from './hills.js';
+import { poisAlong, showPois } from './pois.js';
+import { poster, shareUrl, sharedRoute } from './share.js';
 import { initPwa, inviteInstall } from './pwa.js';
+import { haversine } from './geo.js';
+import { saveFile } from './gpx.js';
 
-const START = 'dplus-start-v1';
+const START = 'dplus-start-v1', END = 'dre-end-v1';
 const T = tokens();
 const ms = (t) => (reduceMotion ? 0 : t);
 
 // --- Carte ------------------------------------------------------------------------------------------
 
+const shared = sharedRoute(); // parcours reçu par un lien
 let start = store.get(START); // { lat, lng, label }
+let end = store.get(END);     // arrivée, si elle n'est pas au départ
+let hill = null;              // côte imposée, choisie dans « Côtes du coin »
 const map = createMap('map', start ? { center: [start.lng, start.lat], zoom: 14 } : { center: [2.3522, 48.8566], zoom: 12 });
 map.on('error', (e) => diag.log(`carte : ${e.error?.message || 'erreur'}`));
 let scene = null; // calques animés ; le calcul fonctionne aussi sans eux
@@ -30,6 +38,8 @@ const mapReady = new Promise((resolve) => map.once('style.load', () => {
   resolve();
 }));
 
+const far = () => map.getContainer().classList.toggle('far', map.getZoom() < 14);
+map.on('zoom', far); far();
 const pin = (cls) => Object.assign(document.createElement('div'), { className: cls });
 const startEl = pin('pin-start');
 const startMarker = new maplibregl.Marker({ element: startEl, draggable: true });
@@ -46,7 +56,8 @@ function moveCursor(p) {
   cursor.setLngLat([p.lon, p.lat]).addTo(map);
 }
 const meMarker = new maplibregl.Marker({ element: pin('pin-me') });
-let flags = [];
+const endMarker = new maplibregl.Marker({ element: pin('pin-end'), draggable: true });
+let flags = [], poiMarkers = [];
 
 /** Marges de la carte pour cadrer dans la partie visible, au-dessus ou à côté de la feuille. */
 function padding(m = 28) {
@@ -57,7 +68,7 @@ function flyTo(lngLat, zoom, t = 800) {
   const b = visibleBox();
   map.flyTo({ center: lngLat, zoom, offset: [(b.left + b.right - innerWidth) / 2, (b.top + b.bottom - innerHeight) / 2], duration: ms(t) });
 }
-const around = ({ lat, lng }, r) => {
+const around = ([lat, lng], r) => {
   const dLat = r / 111320, dLon = dLat / Math.cos(lat * Math.PI / 180);
   return [[lng - dLon, lat - dLat], [lng + dLon, lat + dLat]];
 };
@@ -104,11 +115,16 @@ function unfollow() {
 const status = (msg = '', error = false) => { $('status').textContent = msg; $('status').classList.toggle('error', error); };
 const progress = (p) => { $('bar').classList.toggle('off', p == null); if (p != null) $('bar').style.setProperty('--p', p.toFixed(3)); };
 
-// --- Départ ---------------------------------------------------------------------------------------------------
+// --- Départ et arrivée ------------------------------------------------------------------------------------------
+
+initPlace({ status, near: () => { const c = map.getCenter(); return [c.lat, c.lng]; } });
+const startField = placeField({ form: 'addressForm', input: 'address', list: 'suggestions', clear: 'clear' }, { onPick: setStart });
+const endField = placeField({ form: 'endForm', input: 'endInput', list: 'endSuggestions', clear: 'endClear' }, { onPick: setEnd, onClear: () => removeEnd() });
+const POINT = 'Point sur la carte';
 
 async function setStart({ lat, lng, label = null, me = false }, { fly = true } = {}) {
   start = { lat, lng, label };
-  if (getState() === 'result') { clearRoutes(); setState('setup'); }
+  if (getState() !== 'setup') { clearRoutes(); clearHills(); setState('setup'); }
   startMarker.setLngLat([lng, lat]).addTo(map);
   startEl.classList.remove('drop'); void startEl.offsetWidth; startEl.classList.add('drop');
   if (me) meMarker.setLngLat([lng, lat]).addTo(map); else meMarker.remove();
@@ -117,31 +133,72 @@ async function setStart({ lat, lng, label = null, me = false }, { fly = true } =
   $('lastRoute').hidden = true;
   status();
   preload();
-  setPlaceLabel(label || 'Point sur la carte');
+  startField.setLabel(label || POINT);
   store.set(START, start);
   if (label) return;
   const mine = start, found = await reverse(lat, lng);
-  if (found && start === mine) { start.label = found; setPlaceLabel(found); store.set(START, start); }
+  if (found && start === mine) { start.label = found; startField.setLabel(found); store.set(START, start); }
 }
 startMarker.on('dragend', () => { const { lat, lng } = startMarker.getLngLat(); setStart({ lat, lng }, { fly: false }); });
-initPlace({ onPick: setStart, status, near: () => { const c = map.getCenter(); return [c.lat, c.lng]; } });
-$('geoBtn').onclick = locate;
+$('geoBtn').onclick = () => locate(setStart);
+
+/** Ouvre le champ d'arrivée : tant qu'elle n'est pas placée, toucher la carte la pose. */
+function askEnd(open) {
+  $('endForm').hidden = !open; $('endBtn').hidden = open;
+}
+async function setEnd({ lat, lng, label = null }, { fly = true } = {}) {
+  end = { lat, lng, label };
+  askEnd(true);
+  endMarker.setLngLat([lng, lat]).addTo(map);
+  if (fly && start) map.fitBounds([[Math.min(lng, start.lng), Math.min(lat, start.lat)], [Math.max(lng, start.lng), Math.max(lat, start.lat)]], { padding: padding(48), duration: ms(700), maxZoom: 15 });
+  status();
+  preload();
+  endField.setLabel(label || POINT);
+  store.set(END, end);
+  if (label) return;
+  const mine = end, found = await reverse(lat, lng);
+  if (found && end === mine) { end.label = found; endField.setLabel(found); store.set(END, end); }
+}
+function removeEnd() {
+  end = null; store.set(END, null);
+  endMarker.remove(); endField.setLabel(''); askEnd(false); status(); preload();
+}
+endMarker.on('dragend', () => { const { lat, lng } = endMarker.getLngLat(); setEnd({ lat, lng }, { fly: false }); });
+$('endBtn').onclick = () => { askEnd(true); status(start ? 'Touche la carte pour placer l’arrivée, ou cherche une adresse.' : 'Place d’abord le départ, puis l’arrivée.'); };
+
+const FAR = 9000; // écart maximal entre départ et arrivée (m) : au-delà, le réseau ne tient plus en mémoire
+/** Zone de terrain à charger : autour du départ, ou assez large pour contenir départ et arrivée. */
+function zone(radius = settings().radius) {
+  if (!end) return { center: [start.lat, start.lng], radius };
+  const gap = haversine(start.lat, start.lng, end.lat, end.lng);
+  if (gap > FAR) throw new Error(`L’arrivée est à ${fmtKm(gap)} km du départ : ${FAR / 1000} km au plus.`);
+  return { center: [(start.lat + end.lat) / 2, (start.lng + end.lng) / 2], radius: Math.min(5500, Math.max(radius, gap / 2 + 900)) };
+}
 
 map.on('click', (e) => {
-  if (getState() === 'setup') setStart(e.lngLat, { fly: false });
-  else if (getState() === 'result') {
+  if (getState() === 'setup') {
+    if (start && !end && !$('endForm').hidden) setEnd(e.lngLat, { fly: false }); else setStart(e.lngLat, { fly: false });
+  } else if (getState() === 'hills') {
+    const k = nearestTrace(e.point, hills);
+    if (k >= 0) pickHill(k, { frame: false });
+  } else if (getState() === 'result') {
     // Toucher une variante grise la sélectionne.
-    let best = -1, bestD = 24;
-    allRoutes().forEach((r, k) => {
-      if (k === currentIndex()) return;
-      for (let i = 0; i < r.lat.length; i += 2) {
-        const p = map.project([r.lon[i], r.lat[i]]), d = Math.hypot(p.x - e.point.x, p.y - e.point.y);
-        if (d < bestD) { bestD = d; best = k; }
-      }
-    });
+    const best = nearestTrace(e.point, allRoutes(), currentIndex());
     if (best >= 0) show(best);
   }
 });
+/** Tracé le plus proche d'un point de l'écran (24 px au plus), ou -1. */
+function nearestTrace(point, list, skip = -1) {
+  let best = -1, bestD = 24;
+  list.forEach((r, k) => {
+    if (k === skip) return;
+    for (let i = 0; i < r.lat.length; i += 2) {
+      const p = map.project([r.lon[i], r.lat[i]]), d = Math.hypot(p.x - point.x, p.y - point.y);
+      if (d < bestD) { bestD = d; best = k; }
+    }
+  });
+  return best;
+}
 
 // --- Terrain : préchargé dès que le départ est posé ---------------------------------------------------------------
 
@@ -180,11 +237,11 @@ function preload() {
   if (!start) return;
   preloadTimer = setTimeout(async () => {
     if (getState() !== 'setup') return;
-    const at = [start.lat, start.lng];
-    if (isReady(at, settings().radius)) return;
     try {
+      const z = zone();
+      if (isReady(z.center, z.radius)) return;
       await mapReady;
-      await ensureTerrain(at, settings().radius);
+      await ensureTerrain(z.center, z.radius);
       if (getState() !== 'setup') return;
       status(); progress(null);
       await wait(ms(900));
@@ -232,9 +289,11 @@ let run = 0;         // identifiant de la génération en cours ; l'incrémenter
 async function generate() {
   if (!start) return status('Choisis d’abord un départ : une adresse, ta position, ou un point sur la carte.', true);
   const s = settings(), my = ++run, off = () => my !== run, at = [start.lat, start.lng];
+  let z;
+  try { z = zone(s.radius); } catch (e) { return status(e.message, true); }
   savePrefs(); status();
   diag.log(`génération : départ ${at.map((x) => x.toFixed(5))}, ${JSON.stringify(s)}`);
-  clearRoutes(); clearSearch();
+  clearRoutes(); clearSearch(); clearHills();
   $('searchTitle').textContent = 'Chargement du terrain';
   $('liveEvals').textContent = '0'; $('liveBest').textContent = '+0'; $('liveBest').classList.add('idle');
   progress(0);
@@ -243,11 +302,11 @@ async function generate() {
   if (off()) return;
 
   try {
-    const ready = isReady(at, s.radius);
+    const ready = isReady(z.center, z.radius);
     // Toute la zone à l'écran : on voit les tuiles arriver, puis le relief se dévoiler.
-    map.fitBounds(around(start, s.radius * 1.02), { padding: padding(6), duration: ms(800) });
+    map.fitBounds(around(z.center, z.radius * 1.02), { padding: padding(6), duration: ms(800) });
     if (ready) for (const k of ['net', 'dem', 'graph']) step(k, 'done');
-    else await ensureTerrain(at, s.radius);
+    else await ensureTerrain(z.center, z.radius);
     if (off()) return;
     step('search', 'on');
     $('searchTitle').textContent = 'Recherche du meilleur parcours';
@@ -257,13 +316,13 @@ async function generate() {
     const intro = scene && ready ? ms(1300) : 0;
     if (intro) scene.replay(intro);
     const t0 = performance.now(), late = [];
-    const reach = Math.min(s.dmax * 320, 7000);
+    const reach = Math.min(Math.max(s.dmax * 320, end ? z.radius * 0.8 : 0), 7000);
     let topUp = 0, opened = false;
     const open = () => {
       if (off() || opened) return;
       opened = true;
       scene?.settle(ms(900), 0.8);
-      if (!reduceMotion) map.fitBounds(around(start, reach), { padding: padding(6), linear: true, duration: Math.max(1200, BUDGET - (performance.now() - t0) + 400), easing: (t) => t * (2 - t) });
+      if (!reduceMotion) map.fitBounds(around(z.center, reach), { padding: padding(6), linear: true, duration: Math.max(1200, BUDGET - (performance.now() - t0) + 400), easing: (t) => t * (2 - t) });
       late.splice(0).forEach(onSearch);
     };
     const onSearch = (p) => {
@@ -284,7 +343,7 @@ async function generate() {
     const res = await solveRoutes({
       startLatLon: at, mode: s.mode, dmin: s.dmin * 1000, dmax: s.dmax * 1000, reps: s.mode === 'repeat' ? s.reps : 0,
       surface: s.surface, avoidStairs: s.stairs, avoidReuse: s.reuse, avoidSameStreet: s.street, hillCap: s.cap, maxClimbs: s.maxClimbs,
-      ...(s.up ? { upTarget: s.up, upTol: s.tol } : {}), budgetMs: BUDGET, seed: (Math.random() * 2 ** 31) | 0,
+      ...(s.up ? { upTarget: s.up, upTol: s.tol } : {}), ...(end ? { endLatLon: [end.lat, end.lng] } : {}), ...(hill ? { hill: hill.nodes } : {}), budgetMs: BUDGET, seed: (Math.random() * 2 ** 31) | 0,
     }, (p) => { if (opened || p.phase !== 'search') onSearch(p); else late.push(p); if (late.length > 6) late.shift(); });
     await opening;
     if (off()) return;
@@ -306,10 +365,11 @@ async function generate() {
     diag.log(`résultat : ${routes.map((r) => `${fmtKm(r.distance)} km +${fmtInt(r.up)} m`).join(' | ')} ; ${routes[0].evals ?? '-'} parcours testés en ${Math.round(res.timeMs)} ms`);
     step('search', 'done'); progress(1); liveBest(routes[0].up);
     $('searchTitle').textContent = routes.length > 1 ? `${routes.length} parcours retenus` : 'Parcours retenu';
+    for (const q of routes) q.pois = poisAlong(q, currentArea()?.pois);
     setResults(routes, { goal, demSource: currentArea()?.demSource || '' });
     await eliminate(routes);
     if (off()) return;
-    rememberResults(start, start.label);
+    rememberResults(start, end);
     setState('result'); progress(null);
     show(0);
     inviteInstall();
@@ -344,13 +404,14 @@ function clearRoutes() {
   showId++;
   for (const t of [...variants, route]) t?.remove(ms(250));
   variants = []; route = null;
-  for (const f of flags) f.remove();
-  flags = [];
+  for (const f of [...flags, ...poiMarkers]) f.remove();
+  flags = []; poiMarkers = [];
   cursor.remove();
 }
 
 async function showRoute(i) {
   const id = ++showId, r = allRoutes()[i];
+  showPois(r.pois, drawPois);
   route?.remove(ms(280)); route = null;
   for (const f of flags) f.remove();
   flags = [];
@@ -379,14 +440,81 @@ async function showRoute(i) {
     return new maplibregl.Marker({ element: el, anchor: 'bottom', offset: [0, -8] }).setLngLat([c.top[1], c.top[0]]).addTo(map);
   });
 }
+function drawPois(list) {
+  for (const m of poiMarkers) m.remove();
+  poiMarkers = getState() === 'result' ? list.map((p) => {
+    const el = pin(`pin-poi ${p.type}`); el.innerHTML = p.icon;
+    return new maplibregl.Marker({ element: el }).setLngLat([p.lon, p.lat]).addTo(map);
+  }) : [];
+}
 const frameRoute = (t) => { const r = currentRoute(); layout(); if (r) map.fitBounds(boundsOf(r), { padding: padding(34), duration: t, maxZoom: 16.5 }); };
 
 initResults({ colors: { ...T, rule: '#E6E6E9' }, onShow: showRoute, onHover: moveCursor });
 onSheetSettle(() => { if (getState() === 'result') frameRoute(ms(450)); });
 
+// --- Côtes du coin -------------------------------------------------------------------------------------------------------------
+
+let hills = [], hillTraces = [], hillOn = -1;
+function clearHills() {
+  for (const t of hillTraces) t?.remove(ms(250));
+  hillTraces = []; hills = []; hillOn = -1;
+}
+async function openHills() {
+  if (!start) return status('Choisis d’abord un départ : une adresse, ta position, ou un point sur la carte.', true);
+  const s = settings(), my = ++run, off = () => my !== run;
+  let z;
+  try { z = zone(Math.max(3000, s.radius)); } catch (e) { return status(e.message, true); }
+  clearHills(); $('hillList').replaceChildren(); $('hillGo').setAttribute('aria-disabled', 'true');
+  $('hillsNote').textContent = 'Recherche des plus belles montées autour du départ…';
+  setState('hills');
+  try {
+    await mapReady;
+    await ensureTerrain(z.center, z.radius);
+    if (off()) return;
+    status(); progress(null);
+    const found = await findHills({ startLatLon: [start.lat, start.lng], surface: s.surface, avoidStairs: s.stairs, radius: Math.min(z.radius, 4000) });
+    if (off()) return;
+    if (!found.length) { $('hillsNote').textContent = 'Pas de vraie côte à moins de 4 km d’ici. Essaie un autre départ.'; scene?.settle(ms(400)); return; }
+    hills = found;
+    $('hillsNote').textContent = 'Touche une côte : la sortie sera construite autour, avec tes réglages.';
+    renderHills(hills, (i) => pickHill(i));
+    layout();
+    scene?.settle(ms(500), 0.8);
+    hillTraces = hills.map((h, i) => scene?.addTrace(h.lat.length, (k) => [h.lat[k], h.lon[k]], { color: 'ink', width: 4, casing: 1.5, order: 2 })?.draw(ms(700), ms(i * 60)));
+    const all = { lat: hills.flatMap((h) => [...h.lat, start.lat]), lon: hills.flatMap((h) => [...h.lon, start.lng]) };
+    map.fitBounds(boundsOf(all), { padding: padding(24), duration: ms(800) });
+  } catch (e) {
+    if (off() || e.name === 'AbortError') return;
+    progress(null); setState('setup');
+    status(navigator.onLine ? e.message : 'Pas de connexion : ce terrain n’est pas encore dans le téléphone.', true);
+  }
+}
+function pickHill(i, { frame = true } = {}) {
+  const h = hills[i], old = hillOn;
+  hillOn = i; markHill(i);
+  $('hillGo').setAttribute('aria-disabled', 'false');
+  const redraw = (k, on) => {
+    if (k < 0) return;
+    hillTraces[k]?.remove(ms(200));
+    const q = hills[k];
+    hillTraces[k] = scene?.addTrace(q.lat.length, (j) => [q.lat[j], q.lon[j]], on ? { color: 'accent', width: 6, casing: 2.4, arrows: true, order: 3 } : { color: 'ink', width: 4, casing: 1.5, order: 2 })?.draw(ms(on ? 600 : 0));
+  };
+  if (old !== i) { redraw(old, false); redraw(i, true); }
+  if (frame) map.fitBounds(boundsOf(h), { padding: padding(56), duration: ms(700), maxZoom: 15.5 });
+}
+function setHill(h) {
+  hill = h;
+  $('hillPick').hidden = !h;
+  if (h) $('hillPick').querySelector('b').textContent = hillName(h);
+}
+$('hillsBtn').onclick = openHills;
+$('hillsBack').onclick = () => backToSetup();
+$('hillGo').onclick = () => { if (hillOn < 0) return; setHill(hills[hillOn]); generate(); };
+$('hillClear').onclick = () => setHill(null);
+
 function backToSetup(message = '') {
   run++;
-  clearRoutes(); clearSearch(ms(250)); progress(null);
+  clearRoutes(); clearHills(); clearSearch(ms(250)); progress(null);
   scene?.settle(ms(400));
   setState('setup'); status(message);
   if (start) flyTo([start.lng, start.lat], 14.5, 600);
@@ -396,37 +524,91 @@ $('again').onclick = generate;
 $('edit').onclick = () => backToSetup();
 $('cancel').onclick = () => { diag.log('génération annulée'); backToSetup(); };
 
+// --- Partage -------------------------------------------------------------------------------------------------------------------------
+
+let shareFile = null;
+$('share').onclick = async () => {
+  const r = currentRoute(), box = $('shareBox');
+  if (!r) return;
+  shareFile = null; $('shareImg').removeAttribute('src'); $('sharePic').setAttribute('aria-disabled', 'true');
+  box.showModal();
+  const cv = await poster(r, T, { relief: scene?.ground.relief, frame: scene?.frame });
+  // Prête avant l'appui : iOS n'ouvre le menu de partage que dans la foulée du geste.
+  const blob = await new Promise((ok) => cv.toBlob(ok, 'image/png'));
+  shareFile = new File([blob], `dre-${(r.distance / 1000).toFixed(1)}km-${Math.round(r.up)}m.png`, { type: 'image/png' });
+  $('shareImg').src = URL.createObjectURL(blob);
+  $('sharePic').setAttribute('aria-disabled', 'false');
+};
+$('shareImg').onload = () => setTimeout(() => URL.revokeObjectURL($('shareImg').src), 1000);
+$('shareClose').onclick = () => $('shareBox').close();
+$('shareBox').onclick = (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); };
+/** Menu de partage du téléphone ; sinon `other`. */
+async function send(data, other) {
+  if (navigator.canShare?.(data)) {
+    try { await navigator.share(data); $('shareBox').close(); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  await other();
+}
+$('shareLink').onclick = () => {
+  const r = currentRoute(), url = shareUrl(r);
+  return send({ title: 'Dré', text: `${fmtKm(r.distance)} km, +${fmtInt(r.up)} m de D+`, url }, async () => {
+    try { await navigator.clipboard.writeText(url); toast('Lien copié.'); } catch { toast('Impossible de copier le lien sur cet appareil.'); }
+    $('shareBox').close();
+  });
+};
+$('sharePic').onclick = () => shareFile && send({ files: [shareFile] }, () => saveFile(shareFile, shareFile.name, 'image/png'));
+
 // --- Ouverture -----------------------------------------------------------------------------------------------------------------------
+
+/** Affiche des parcours déjà calculés (dernier parcours, ou reçu par un lien). */
+async function reopen(routes, context, from, to) {
+  await mapReady;
+  run++; clearRoutes(); clearHills();
+  start = from; end = to || null;
+  startMarker.setLngLat([start.lng, start.lat]).addTo(map);
+  startField.setLabel(start.label || POINT);
+  $('go').setAttribute('aria-disabled', 'false'); $('lastRoute').hidden = true;
+  if (end) { endMarker.setLngLat([end.lng, end.lat]).addTo(map); endField.setLabel(end.label || POINT); } else endMarker.remove();
+  askEnd(!!end);
+  scene?.setCenter([start.lat, start.lng]);
+  setResults(routes, context);
+  setState('result'); progress(null); status();
+  scene?.settle(ms(300));
+  drawVariants(routes);
+  show(0);
+}
+async function openShared(r) {
+  const n = r.lat.length - 1, from = { lat: r.lat[0], lng: r.lon[0], label: null }, to = { lat: r.lat[n], lng: r.lon[n], label: null };
+  history.replaceState(null, '', location.pathname + location.search); // recharger la page rouvre l'appli, pas le lien
+  diag.log('parcours reçu par un lien');
+  await reopen([r], { goal: null, demSource: '', shared: true }, from, haversine(from.lat, from.lng, to.lat, to.lng) > 80 ? to : null);
+  const label = await reverse(from.lat, from.lng);
+  if (label && start === from) { from.label = label; startField.setLabel(label); }
+}
+addEventListener('hashchange', () => { const r = sharedRoute(); if (r) openShared(r); });
 
 const last = lastResults();
 if (last?.routes?.length) {
   const r = last.routes[0], btn = $('lastRoute');
   btn.querySelector('b').textContent = `+${fmtInt(r.up)} m, ${fmtKm(r.distance)} km`;
   btn.hidden = false;
-  btn.onclick = async () => {
-    await mapReady;
-    start = last.start;
-    startMarker.setLngLat([start.lng, start.lat]).addTo(map);
-    setPlaceLabel(start.label || '');
-    scene?.setCenter([start.lat, start.lng]);
-    setResults(last.routes, last.context);
-    setState('result'); progress(null); status();
-    scene?.settle(ms(300));
-    drawVariants(last.routes);
-    show(0);
-  };
+  btn.onclick = () => reopen(last.routes, last.context, last.start, last.end);
 }
+if (end) { endMarker.setLngLat([end.lng, end.lat]).addTo(map); endField.setLabel(end.label || POINT); }
+askEnd(!!end);
 setState('setup'); progress(null);
 if (start) {
   startMarker.setLngLat([start.lng, start.lat]).addTo(map);
-  setPlaceLabel(start.label || 'Point sur la carte');
+  startField.setLabel(start.label || POINT);
   map.jumpTo({ center: [start.lng, start.lat], zoom: 14.5 });
   flyTo([start.lng, start.lat], 14.5, 0);
-  mapReady.then(preload);
+  if (!shared) mapReady.then(preload);
 } else {
   $('go').setAttribute('aria-disabled', 'true');
   status('Touche la carte pour placer le départ, ou cherche une adresse.');
 }
+if (shared) openShared(shared);
+else if (location.hash.startsWith('#p=')) status('Ce lien de parcours est incomplet. Demande à le recevoir de nouveau.', true);
 // L'écran de lancement s'efface quand la carte est prête et le logo posé (4 s au plus sur un réseau lent).
 const intro = Promise.all($('launch').getAnimations({ subtree: true }).map((a) => a.finished.catch(() => {}))).then((all) => wait(all.length ? 420 : 0));
 Promise.race([Promise.all([mapDrawn, document.fonts.ready, intro]), wait(4000)]).then(() => {

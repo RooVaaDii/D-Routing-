@@ -3,6 +3,9 @@ import { $, fmtInt, fmtKm, countUp, store } from './util.js';
 import { Profile, CLIMB } from './profile.js';
 import { toGpx, saveFile } from './gpx.js';
 
+const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+const access = (c) => (c.exit == null || Math.abs(c.exit - c.approach) < 50 ? `Accès depuis le départ : ${fmtKm(c.approach)} km, aller puis retour`
+  : `Accès : ${fmtKm(c.approach)} km depuis le départ, puis ${fmtKm(c.exit)} km jusqu’à l’arrivée`);
 const LAST = 'dplus-last-v1';
 let results = [], current = 0, context = {}, profile = null;
 let onShow = () => {}, onHover = () => {};
@@ -36,15 +39,16 @@ export function show(i) {
   countUp($('rDist'), r.distance, fmtKm);
 
   // Côtes de la séance : une ligne par côte (montées, longueur, pente, gain).
-  const row = (c) => `<li><b>×${c.reps}</b><span>${fmtInt(c.length)} m à ${(c.grade * 100).toFixed(1).replace('.', ',')} %</span><b>+${fmtInt(c.gain)} m</b></li>`;
+  const row = (c) => `<li><b>×${c.reps}</b><span>${c.name ? `${esc(c.name)}, ` : ''}${fmtInt(c.length)} m à ${(c.grade * 100).toFixed(1).replace('.', ',')} %</span><b>+${fmtInt(c.gain)} m</b></li>`;
   $('rClimb').hidden = r.kind === 'loop';
   $('rClimb').innerHTML = r.kind === 'repeat'
-    ? `${row(r.climb)}<li class="sub">Accès depuis le départ : ${fmtKm(r.climb.approach)} km, aller puis retour</li>`
+    ? `${row(r.climb)}<li class="sub">${access(r.climb)}</li>`
     : (r.circuit || []).map(row).join('');
 
   // Objectif dénivelé hors d'atteinte : on le dit, et on propose quoi changer.
   const { goal } = context, off = goal && (r.up < goal.lo || r.up > goal.hi);
   $('rGoal').hidden = !off;
+  if (context.shared) { $('rGoal').hidden = false; $('rGoal').textContent = 'Ce parcours t’a été partagé. Touche « Modifier » pour en chercher un autre depuis le même départ.'; }
   if (off) {
     $('rGoal').textContent = r.up < goal.lo
       ? `L’objectif de +${fmtInt(goal.up)} m n’est pas atteignable ici en moins de ${fmtInt(goal.maxKm)} km. Essaie un départ plus vallonné ou une marge plus large.`
@@ -56,7 +60,7 @@ export function show(i) {
     r.kind === 'repeat' ? ['Répétitions', r.climb.reps] : ['Montées', r.bigClimbs],
   ];
   $('rFacts').innerHTML = facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
-  $('source').textContent = `${r.kind === 'loop' && r.overlap > 0.05 ? `${Math.round(r.overlap * 100)} % du tracé est emprunté deux fois. ` : ''}Rues OpenStreetMap, altitudes ${context.demSource}.`;
+  $('source').textContent = `${r.kind === 'loop' && r.overlap > 0.05 ? `${Math.round(r.overlap * 100)} % du tracé est emprunté deux fois. ` : ''}Rues OpenStreetMap${context.demSource ? `, altitudes ${context.demSource}` : ''}.`;
   profile.setRoute(r);
   onShow(i);
 }
@@ -98,11 +102,11 @@ $('gpx').onclick = () => {
 // --- Dernier parcours : retrouvé si l'appli a été fermée entre-temps -------------------------------------
 
 const num = (a, d) => Array.from(a, (x) => +x.toFixed(d));
-export function rememberResults(start, label) {
-  const keep = ({ lat, lon, ele, dist, distance, up, down, minEle, maxEle, bigClimbs, kind, overlap, climb, circuit }) => ({
-    lat: num(lat, 6), lon: num(lon, 6), ele: num(ele, 1), dist: num(dist, 0), distance, up, down, minEle, maxEle, bigClimbs, kind, overlap, circuit,
+export function rememberResults(start, end) {
+  const keep = ({ lat, lon, ele, dist, distance, up, down, minEle, maxEle, bigClimbs, kind, overlap, climb, circuit, pois }) => ({
+    lat: num(lat, 6), lon: num(lon, 6), ele: num(ele, 1), dist: num(dist, 0), distance, up, down, minEle, maxEle, bigClimbs, kind, overlap, circuit, pois,
     climb: climb && { ...climb, coords: undefined },
   });
-  store.set(LAST, { start, label, context, routes: results.map(keep) });
+  store.set(LAST, { start, end, context, routes: results.map(keep) });
 }
 export const lastResults = () => store.get(LAST);

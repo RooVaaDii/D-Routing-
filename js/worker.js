@@ -2,12 +2,13 @@
 // Tout reste ici (réseau, altitudes, graphe) : la page ne reçoit que de quoi afficher.
 //
 // Messages reçus : { id, type: 'load', center, radius } · { id, type: 'solve', params }
+//                · { id, type: 'hills', params }
 // Messages émis  : { id, type: 'progress', phase, … } puis { id, type: 'done' | 'error', … }
 import { buildGraph } from './graph.js';
 import { bboxAround, localFrame } from './geo.js';
 import { loadNetwork } from './ofmnet.js';
 import { loadTerrarium, loadIgn, makeSampler, inFrance, reliefGrid } from './elevation.js';
-import { solve } from './router.js';
+import { solve, listHills } from './router.js';
 
 let graph = null;
 let loading = null; // AbortController de la zone en cours de chargement
@@ -56,13 +57,16 @@ async function load({ id, center, radius }) {
   if (!g.N) throw new Error('Aucune voie praticable dans cette zone.');
   graph = g;
   if (loading === ctrl) loading = null;
-  return { nodes: g.N, edges: g.M, ms: performance.now() - t, demSource: d.source };
+  return { nodes: g.N, edges: g.M, ms: performance.now() - t, demSource: d.source, pois: n.pois };
 }
 
 self.onmessage = async ({ data: m }) => {
   try {
     if (m.type === 'load') self.postMessage({ id: m.id, type: 'done', ...await load(m) });
-    else if (m.type === 'solve') {
+    else if (m.type === 'hills') {
+      if (!graph) throw new Error('Le terrain n’est pas chargé. Réessaie.');
+      self.postMessage({ id: m.id, type: 'done', result: listHills(graph, m.params) });
+    } else if (m.type === 'solve') {
       if (!graph) throw new Error('Le terrain n’est pas chargé. Réessaie.');
       const result = solve(graph, m.params, (p) => self.postMessage({ id: m.id, type: 'progress', ...p }));
       self.postMessage({ id: m.id, type: 'done', result });

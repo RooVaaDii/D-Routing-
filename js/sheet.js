@@ -2,7 +2,7 @@
 // entre des crans calculés d'après son contenu ; sur grand écran, sa hauteur suit le contenu.
 import { $, isPhone } from './util.js';
 
-const VIEWS = ['setup', 'search', 'result'];
+const VIEWS = ['setup', 'hills', 'search', 'result'];
 const sheet = $('sheet'), grab = $('grab'), foot = sheet.querySelector('.foot');
 let state = 'setup', snap = 'mid', height = 0, typing = false;
 let onSettle = () => {};
@@ -16,9 +16,9 @@ function snaps() {
   const H = innerHeight, view = $('view-' + state), inner = view.firstElementChild;
   const chrome = grab.offsetHeight + foot.offsetHeight;
   const full = Math.min(chrome + inner.offsetHeight, H * 0.9);
-  const mid = Math.min(full, H * { setup: 0.76, search: 0.9, result: 0.62 }[state]);
+  const mid = Math.min(full, H * { setup: 0.78, hills: 0.56, search: 0.9, result: 0.62 }[state]);
   // Réduit : le départ (réglages) ou les chiffres clés (résultat) restent visibles.
-  const keep = state === 'result' ? $('profile') : state === 'setup' ? inner.querySelector('.goal-row') : null;
+  const keep = state === 'result' ? $('profile') : state === 'setup' ? inner.querySelector('.goal-row') : inner.querySelector('.hills li:nth-child(2)');
   const peek = keep ? Math.min(mid, chrome + keep.offsetTop - inner.offsetTop + 4) : mid;
   return { peek, mid, full };
 }

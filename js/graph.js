@@ -183,6 +183,8 @@ export function buildGraph(elements, elevAt, center) {
     elev[i] = elevAt(lat[i], lon[i]);
   }
 
+  bridgeElevations(ways, index, elev);
+
   // Arêtes
   const eU = new Grow(Int32Array), eV = new Grow(Int32Array), eLen = new Grow(Float32Array);
   const eUp = new Grow(Float32Array), eDown = new Grow(Float32Array);
@@ -201,9 +203,8 @@ export function buildGraph(elements, elevAt, center) {
     let street = -1;
     if (key) { street = streetIds.get(key); if (street === undefined) { street = streetIds.size; streetIds.set(key, street); } }
     const surf = surfaceOf(t);
-    // Ponts et tunnels : le MNT donne l'altitude du fond de vallée ou du relief,
-    // on interpole donc linéairement entre les deux extrémités.
-    const flat = (!!t.bridge && t.bridge !== 'no') || (!!t.tunnel && t.tunnel !== 'no');
+    // Ponts et tunnels : altitude interpolée entre les deux extrémités (voir bridgeElevations).
+    const flat = isFlat(t);
     let start = 0;
     for (let i = 1; i < w.nodes.length; i++) {
       if (!index.has(w.nodes[i])) continue;
@@ -224,6 +225,9 @@ export function buildGraph(elements, elevAt, center) {
         len += d;
       }
       if (len < 0.5 && u === v) { start = i; continue; }
+      // Plus raide qu'un escalier sur plus de 10 m : puits, ascenseur ou falaise, personne n'y court.
+      const rise = Math.abs(elev[v] - elev[u]);
+      if (rise > 10 && rise > 0.8 * len) { start = i; continue; }
       const m = tmpLat.length;
       if (flat) {
         const e0 = elev[u], e1 = elev[v];
@@ -246,7 +250,7 @@ export function buildGraph(elements, elevAt, center) {
   const g = {
     N, M, lat, lon, x, y, elev, center,
     eu: eU.done(), ev: eV.done(), len: eLen.done(), up: eUp.done(), down: eDown.done(),
-    hw: eHw.done(), surf: eSurf.done(), street: eStreet.done(), nStreets: streetIds.size, s0: eS0.done(), sn: eSn.done(),
+    hw: eHw.done(), surf: eSurf.done(), street: eStreet.done(), nStreets: streetIds.size, streetNames: [...streetIds.keys()], s0: eS0.done(), sn: eSn.done(),
     sLat: sLat.done(), sLon: sLon.done(), sEle: sEle.done(),
   };
 
@@ -265,6 +269,52 @@ export function buildGraph(elements, elevAt, center) {
   g.grid = buildGrid(g, 250);
   labelComponents(g);
   return g;
+}
+
+const isFlat = (t) => (!!t.bridge && t.bridge !== 'no') || (!!t.tunnel && t.tunnel !== 'no');
+
+/**
+ * Sur un pont ou dans un tunnel, le modèle de terrain donne l'altitude du fond de vallée ou de la
+ * colline au-dessus. Les nœuds qui n'ont que des ponts ou tunnels autour d'eux reçoivent donc une
+ * altitude interpolée de proche en proche entre les extrémités, qui sont, elles, au niveau du sol.
+ * Cas particulier : le puits de secours, relié à la rue des dizaines de mètres plus haut (Lyon,
+ * tunnel de la Croix-Rousse). Il ne doit pas hisser le tunnel jusqu'à la surface.
+ */
+function bridgeElevations(ways, index, elev) {
+  const near = new Map(), ground = new Set(); // nœud → [voisin, longueur, …] ; nœuds posés au sol
+  for (const w of ways) {
+    const flat = isFlat(w.tags);
+    let from = -1, len = 0;
+    for (let i = 0; i < w.nodes.length; i++) {
+      if (i && flat) len += haversine(w.geometry[i - 1].lat, w.geometry[i - 1].lon, w.geometry[i].lat, w.geometry[i].lon);
+      const n = index.get(w.nodes[i]);
+      if (n === undefined) continue;
+      if (!flat) { ground.add(n); continue; }
+      if (from >= 0) for (const [a, b] of [[from, n], [n, from]]) { let l = near.get(a); if (!l) near.set(a, (l = [])); l.push(b, Math.max(len, 0.5)); }
+      from = n; len = 0;
+    }
+  }
+  // Entrées : au sol, avec le tunnel ou le pont d'un seul côté. Tout le reste s'interpole, y compris
+  // les galeries en cul-de-sac (elles prennent l'altitude du tunnel, pas celle de la colline).
+  const inner = [...near].filter(([n, l]) => !ground.has(n) || l.length >= 4);
+  const settle = (free) => {
+    for (let it = 0; it < 500; it++) {
+      let moved = 0;
+      for (const [n, l] of free) {
+        let s = 0, k = 0;
+        for (let i = 0; i < l.length; i += 2) { s += elev[l[i]] / l[i + 1]; k += 1 / l[i + 1]; }
+        const e = s / k; moved = Math.max(moved, Math.abs(e - elev[n])); elev[n] = e;
+      }
+      if (moved < 0.02) return;
+    }
+  };
+  // Premier passage sans tenir compte des accès intermédiaires ; ceux qui retombent près du sol sont
+  // de vraies entrées, les autres (plus de 8 m sous la surface) des puits.
+  const access = inner.filter(([n]) => ground.has(n)), dem = access.map(([n]) => elev[n]);
+  settle(inner);
+  const real = new Set();
+  access.forEach(([n], i) => { if (dem[i] - elev[n] <= 8) { elev[n] = dem[i]; real.add(n); } });
+  if (real.size) settle(inner.filter(([n]) => !real.has(n)));
 }
 
 /**

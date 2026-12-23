@@ -44,7 +44,7 @@ function render() {
     ? `entre ${fmtInt(s.up * (1 - s.tol))} et ${fmtInt(s.up * (1 + s.tol))} m`
     : `entre ${fmtDec(s.dmin)} et ${fmtDec(s.dmax)} km`;
   const range = $(up ? 'up' : 'dist');
-  range.parentElement.style.setProperty('--pct', (range.value - range.min) / (range.max - range.min));
+  scale(range, up ? { step: 50, major: 250, label: 500 } : { step: 1, major: 5, label: 10 });
 
   const rep = s.mode === 'repeat';
   $('modeHelp').textContent = rep
@@ -74,6 +74,23 @@ function render() {
     seg.style.setProperty('--n', inputs.length);
     seg.style.setProperty('--i', inputs.findIndex((x) => x.checked));
   }
+}
+
+/** Règle graduée sous le curseur ; les traits déjà dépassés sont à l'encre. */
+let drawn = '';
+function scale(range, { step, major, label }) {
+  const svg = $('scale'), min = +range.min, max = +range.max, value = +range.value;
+  if (drawn !== range.id) {
+    drawn = range.id;
+    let html = '';
+    for (let v = Math.ceil(min / step) * step; v <= max; v += step) {
+      const x = `${(((v - min) / (max - min)) * 100).toFixed(2)}%`, tall = v % major === 0;
+      html += `<line x1="${x}" x2="${x}" y1="${tall ? 20 : 27}" y2="36" data-v="${v}"/>`;
+      if (v % label === 0) html += `<text x="${x}" y="49">${fmtInt(v)}</text>`;
+    }
+    svg.innerHTML = html;
+  }
+  for (const l of svg.querySelectorAll('line')) l.classList.toggle('on', +l.dataset.v <= value);
 }
 
 // --- Démarrage -----------------------------------------------------------------------------------

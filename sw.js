@@ -6,7 +6,7 @@
 //   plafond.
 
 /* release:début */
-const VERSION = '7bf371a7ec';
+const VERSION = 'a67d0858ea';
 const SHELL = [
   'assets/anybody.woff2',
   'assets/archivo.woff2',
@@ -21,14 +21,17 @@ const SHELL = [
   'js/geo.js',
   'js/gpx.js',
   'js/graph.js',
+  'js/hills.js',
   'js/map.js',
   'js/ofmnet.js',
   'js/place.js',
+  'js/pois.js',
   'js/profile.js',
   'js/pwa.js',
   'js/results.js',
   'js/router.js',
   'js/scene.js',
+  'js/share.js',
   'js/sheet.js',
   'js/terrain.js',
   'js/util.js',

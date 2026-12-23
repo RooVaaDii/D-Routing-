@@ -7,19 +7,10 @@ import { setTyping } from './sheet.js';
 
 const GEOPF = 'https://data.geopf.fr/geocodage';
 const NOMINATIM = 'https://nominatim.openstreetmap.org';
-const input = $('address'), list = $('suggestions');
-let items = [], active = -1, timer = 0, ctrl = null;
-let pick = () => {}, say = () => {}, near = () => null;
+let say = () => {}, near = () => null;
 
-/** onPick({ lat, lng, label }), status(message, erreur?), near() → [lat, lon] pour trier les propositions. */
-export function initPlace(o) { pick = o.onPick; say = o.status; near = o.near; }
-let label = '';
-/** Nom du départ dans le champ ; ne touche pas à une saisie en cours. */
-export function setPlaceLabel(text) {
-  label = text;
-  if (document.activeElement === input) return;
-  input.value = text; $('clear').hidden = !text;
-}
+/** status(message, erreur?) ; near() → [lat, lon] pour trier les propositions. */
+export function initPlace(o) { say = o.status; near = o.near; }
 
 const inFrance = (lat, lon) => lat > 41.2 && lat < 51.3 && lon > -5.6 && lon < 9.9;
 const json = async (url, signal) => {
@@ -59,68 +50,80 @@ export async function reverse(lat, lon) {
   } catch { return null; }
 }
 
-function show(res) {
-  items = res; active = -1;
-  list.replaceChildren(...res.map((x, i) => {
-    const li = document.createElement('li');
-    li.id = `sug-${i}`; li.role = 'option';
-    const b = document.createElement('b'), s = document.createElement('small');
-    b.textContent = x.name; s.textContent = x.where;
-    li.append(b, s);
-    // pointerdown garderait le clavier ouvert : on choisit au clic, sans perdre le champ avant.
-    li.addEventListener('mousedown', (e) => e.preventDefault());
-    li.onclick = () => choose(x);
-    return li;
-  }));
-  list.hidden = !res.length;
-  input.setAttribute('aria-expanded', String(!!res.length));
-}
-function choose(x) {
-  close();
-  pick({ lat: x.lat, lng: x.lng, label: x.where ? `${x.name}, ${x.where}` : x.name });
-}
-function close() { ctrl?.abort(); clearTimeout(timer); show([]); input.blur(); }
+/**
+ * Champ de lieu avec propositions pendant la frappe (départ ou arrivée).
+ * ids : { form, input, list, clear } ; onPick({ lat, lng, label }) ; onClear() si on vide le champ.
+ */
+export function placeField(ids, { onPick, onClear }) {
+  const input = $(ids.input), list = $(ids.list), clear = $(ids.clear);
+  let items = [], active = -1, timer = 0, ctrl = null, label = '';
 
-input.addEventListener('focus', () => { setTyping(true); input.select(); });
-input.addEventListener('blur', () => { setTyping(false); if (!input.value.trim()) setPlaceLabel(label); });
-input.addEventListener('input', () => {
-  const q = input.value.trim();
-  $('clear').hidden = !input.value;
-  clearTimeout(timer); ctrl?.abort();
-  if (q.length < 3) return show([]);
-  timer = setTimeout(async () => {
-    ctrl = new AbortController();
-    try { show(await suggest(q, ctrl.signal)); } catch { /* frappe suivante, ou validation */ }
-  }, 180);
-});
-input.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') return close();
-  if (!items.length || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
-  e.preventDefault();
-  active = (active + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
-  [...list.children].forEach((li, i) => li.setAttribute('aria-selected', String(i === active)));
-  input.setAttribute('aria-activedescendant', `sug-${active}`);
-});
-$('clear').onclick = () => { input.value = ''; $('clear').hidden = true; show([]); input.focus(); };
+  function show(res) {
+    items = res; active = -1;
+    list.replaceChildren(...res.map((x, i) => {
+      const li = document.createElement('li');
+      li.id = `${ids.list}-${i}`; li.role = 'option';
+      const b = document.createElement('b'), s = document.createElement('small');
+      b.textContent = x.name; s.textContent = x.where;
+      li.append(b, s);
+      // pointerdown garderait le clavier ouvert : on choisit au clic, sans perdre le champ avant.
+      li.addEventListener('mousedown', (e) => e.preventDefault());
+      li.onclick = () => choose(x);
+      return li;
+    }));
+    list.hidden = !res.length;
+    input.setAttribute('aria-expanded', String(!!res.length));
+  }
+  const close = () => { ctrl?.abort(); clearTimeout(timer); show([]); input.blur(); };
+  const choose = (x) => { close(); onPick({ lat: x.lat, lng: x.lng, label: x.where ? `${x.name}, ${x.where}` : x.name }); };
+  /** Nom du lieu dans le champ ; ne touche pas à une saisie en cours. */
+  const setLabel = (text) => {
+    label = text;
+    if (document.activeElement === input) return;
+    input.value = text; clear.hidden = !text;
+  };
 
-$('addressForm').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const q = input.value.trim();
-  if (!q) return;
-  if (items.length) return choose(items[Math.max(0, active)]);
-  clearTimeout(timer); ctrl?.abort();
-  say('Recherche du lieu…');
-  try {
-    const res = await suggest(q).catch(() => []);
-    const all = res.length ? res : await search(q);
-    say('');
-    if (!all.length) return say('Lieu introuvable. Ajoute la ville, ou touche la carte.', true);
-    if (all.length === 1) choose(all[0]); else show(all);
-  } catch { say('La recherche de lieu ne répond pas. Touche la carte pour placer le départ.', true); }
-});
+  input.addEventListener('focus', () => { setTyping(true); input.select(); });
+  input.addEventListener('blur', () => { setTyping(false); if (!input.value.trim()) setLabel(label); });
+  input.addEventListener('input', () => {
+    const q = input.value.trim();
+    clear.hidden = !input.value;
+    clearTimeout(timer); ctrl?.abort();
+    if (q.length < 3) return show([]);
+    timer = setTimeout(async () => {
+      ctrl = new AbortController();
+      try { show(await suggest(q, ctrl.signal)); } catch { /* frappe suivante, ou validation */ }
+    }, 180);
+  });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') return close();
+    if (!items.length || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
+    e.preventDefault();
+    active = (active + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+    [...list.children].forEach((li, i) => li.setAttribute('aria-selected', String(i === active)));
+    input.setAttribute('aria-activedescendant', `${ids.list}-${active}`);
+  });
+  clear.onclick = () => { input.value = ''; clear.hidden = true; show([]); if (onClear) onClear(); else input.focus(); };
+  $(ids.form).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const q = input.value.trim();
+    if (!q) return;
+    if (items.length) return choose(items[Math.max(0, active)]);
+    clearTimeout(timer); ctrl?.abort();
+    say('Recherche du lieu…');
+    try {
+      const res = await suggest(q).catch(() => []);
+      const all = res.length ? res : await search(q);
+      say('');
+      if (!all.length) return say('Lieu introuvable. Ajoute la ville, ou touche la carte.', true);
+      if (all.length === 1) choose(all[0]); else show(all);
+    } catch { say('La recherche de lieu ne répond pas. Touche la carte pour placer le point.', true); }
+  });
+  return { setLabel };
+}
 
 /** Position GPS du téléphone. */
-export function locate() {
+export function locate(pick) {
   const btn = $('geoBtn');
   if (!navigator.geolocation) return say('La localisation n’est pas disponible sur cet appareil.', true);
   btn.classList.add('busy');

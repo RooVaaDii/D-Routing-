@@ -469,6 +469,8 @@ export function solve(g, params, onProgress = () => {}) {
     startLatLon, mode = 'loop', dmin, dmax, surface = 'mixed', reps = 0,
     climbLen = 'auto', budgetMs = 3000, seed = 1, avoidStairs = false,
     avoidReuse = true, avoidSameStreet = true, hillCap = 2, maxClimbs = 0,
+    endLatLon = null, // arrivée ailleurs qu'au départ
+    hill = null,      // côte imposée : nœuds du pied au sommet, [lat, lon, lat, lon, …] (voir listHills)
     upTarget = 0, upTol = 0.1, // objectif « dénivelé » (0 = objectif distance, comportement d'origine)
   } = params;
   const goalUp = upTarget > 0 ? { target: upTarget, lo: upTarget * (1 - upTol), hi: upTarget * (1 + upTol) } : null;
@@ -489,7 +491,14 @@ export function solve(g, params, onProgress = () => {}) {
   if (s < 0) throw new Error('Aucune voie praticable près du point de départ.');
   const target = (dmin + dmax) / 2;
   const tree = router.tree(s, dmax * 2.2);
-  const reach = (i) => tree.len[i] <= dmax * 0.52;
+  // Arrivée : le même point, ou un autre du même réseau. treeEnd donne la distance qui reste jusqu'à elle.
+  const end = endLatLon ? nearestNode(g, ...project(g, endLatLon), (i) => g.comp[i] === g.comp[s]) : s;
+  const treeEnd = end === s ? tree : router.tree(end, dmax * 2.2);
+  if (!(tree.len[end] <= dmax)) {
+    throw new Error(isFinite(tree.len[end]) ? `L’arrivée est déjà à ${kmText(tree.len[end])} km par les rues : choisis une distance plus longue.`
+      : 'L’arrivée est trop loin pour cette distance.');
+  }
+  const reach = (i) => tree.len[i] + treeEnd.len[i] <= dmax * 1.04;
 
   onProgress({ phase: 'climbs', t: performance.now() - t0 });
   const lenRange = {
@@ -498,14 +507,19 @@ export function solve(g, params, onProgress = () => {}) {
   const { climbs, path: climbPath } = findClimbs(router, reach, {
     minGain: mode === 'repeat' ? 15 : 8, minLen: Math.max(lenRange[0], mode === 'repeat' ? 150 : 100), maxLen: lenRange[1],
   });
+  const must = hill && climbFrom(g, router, hill);
+  if (must) {
+    const need = tree.len[must.A] + must.len + treeEnd.len[must.B];
+    if (!(need <= dmax)) throw new Error(`Cette côte demande au moins ${isFinite(need) ? `${kmText(need)} km` : 'une distance plus longue'} depuis ton départ : augmente la distance.`);
+  }
 
   const common = { startNode: s, snapDistance: Math.hypot(g.x[s] - sx, g.y[s] - sy) };
   let routes;
   if (mode === 'repeat' && !circuit) {
-    routes = solveRepeats(g, router, tree, climbs, climbPath, { dmin, dmax, target, reps, s, onProgress, goalUp });
+    routes = solveRepeats(g, router, tree, treeEnd, must ? [must] : climbs, climbPath, { dmin, dmax, target, reps, s, onProgress, goalUp });
   } else {
     routes = solveLoop(g, router, tree, climbs, climbPath, {
-      dmin, dmax, target, s, budgetMs, rand, t0, onProgress,
+      dmin, dmax, target, s, end, treeEnd, must, budgetMs, rand, t0, onProgress,
       circuitReps: circuit ? reps : 0,
       wOverlap: circuit ? 0 : avoidReuse ? 1 : 0.25,
       wStreet: circuit ? 0 : avoidSameStreet ? 0.7 : 0,
@@ -549,15 +563,15 @@ function goalPenalty(goal, up, L) {
 
 // --- Répétitions de côte -----------------------------------------------------------
 
-function solveRepeats(g, router, tree, climbs, climbPath, { dmin, dmax, target, reps, s, onProgress, goalUp = null }) {
+function solveRepeats(g, router, tree, treeEnd, climbs, climbPath, { dmin, dmax, target, reps, s, onProgress, goalUp = null }) {
   const scored = [];
   for (const c of climbs) {
     // On rejoint l'extrémité la plus proche (pied ou sommet).
-    const endA = tree.len[c.A], endB = tree.len[c.B];
+    const endA = tree.len[c.A] + treeEnd.len[c.A], endB = tree.len[c.B] + treeEnd.len[c.B];
     const E = endA <= endB ? c.A : c.B;
-    const a = Math.min(endA, endB);
+    const a = Math.min(endA, endB) / 2; // trajet moyen : départ → côte, puis côte → arrivée
     if (!isFinite(a)) continue;
-    const approachUp = tree.up[E] + tree.down[E]; // aller + retour
+    const approachUp = tree.up[E] + treeEnd.down[E]; // aller + retour
     let N;
     if (reps > 0) N = reps;
     else if (goalUp) {
@@ -604,14 +618,14 @@ function solveRepeats(g, router, tree, climbs, climbPath, { dmin, dmax, target, 
       if (fromTop) path.push(...down, ...climb);
       else path.push(...climb, ...down);
     }
-    path.push(...reversePath(approach));
+    path.push(...reversePath(router.treePath(treeEnd, x.E) || []));
     return {
       path,
       kind: 'repeat',
       climb: {
         length: x.c.len, gain: x.c.gain, grade: x.c.grade, reps: x.N,
         bottom: [g.lat[x.c.A], g.lon[x.c.A]], top: [g.lat[x.c.B], g.lon[x.c.B]],
-        approach: x.a,
+        approach: tree.len[x.E], exit: treeEnd.len[x.E], name: nameOf(g, climb),
         coords: materialize(g, climb, x.c.A),
       },
       score: x.score,
@@ -622,15 +636,21 @@ function solveRepeats(g, router, tree, climbs, climbPath, { dmin, dmax, target, 
 // --- Boucle libre --------------------------------------------------------------------
 
 function solveLoop(g, router, tree, climbs, climbPath, ctx) {
-  const { dmin, dmax, s, budgetMs, rand, t0, onProgress, circuitReps = 0, wOverlap = 1, wStreet = 0.7, goalUp = null } = ctx;
+  const { dmin, dmax, s, end, treeEnd, must, budgetMs, rand, t0, onProgress, circuitReps = 0, wOverlap = 1, wStreet = 0.7, goalUp = null } = ctx;
   let { target } = ctx;
   const sx = g.x[s], sy = g.y[s];
   const now = () => performance.now() - t0;
+  // Arrivée différente : vecteur départ → arrivée. Si les deux points sont proches au regard de la
+  // distance demandée, le parcours reste presque une boucle et se construit comme telle.
+  const vx = g.x[end] - sx, vy = g.y[end] - sy, D = Math.hypot(vx, vy);
+  /** Position d'un point le long de l'axe départ → arrivée (0 → 1). */
+  const along = (x, y) => (D > 0 ? Math.min(1, Math.max(0, ((x - sx) * vx + (y - sy) * vy) / (D * D))) : 0);
 
   // Montées candidates : faisables dans le budget distance, triées par « valeur ».
-  const feas = climbs.filter((c) => tree.len[c.A] + c.len + tree.len[c.B] <= dmax * 1.02);
+  const feas = climbs.filter((c) => tree.len[c.A] + c.len + treeEnd.len[c.B] <= dmax * 1.02);
   feas.forEach((c) => { c.value = c.gain * Math.sqrt(c.grade); });
   feas.sort((a, b) => b.value - a.value);
+  if (must) { must.value = Infinity; feas.unshift(must); }
   const cands = pickDistinct(feas, climbPath, g.M, 120, 0.4);
   for (const c of cands) {
     c.ang = Math.atan2((g.y[c.A] + g.y[c.B]) / 2 - sy, (g.x[c.A] + g.x[c.B]) / 2 - sx);
@@ -641,9 +661,11 @@ function solveLoop(g, router, tree, climbs, climbPath, ctx) {
     // Distance de départ estimée d'après la densité des montées du coin (affinée ensuite).
     const dens = cands.slice(0, 20).map((c) => c.gain / c.len).sort((a, b) => a - b);
     const d = dens.length ? Math.min(0.08, Math.max(0.008, 0.45 * dens[dens.length >> 1])) : 0.015;
-    target = Math.min(dmax * 0.9, Math.max(dmin, goalUp.target / d));
+    target = Math.min(dmax * 0.9, Math.max(dmin, tree.len[end] * 1.1, goalUp.target / d));
   }
   const r0 = target / (2 * Math.PI);
+  const straight = D > target * 0.2; // assez loin pour raisonner le long de l'axe
+  const bulge = Math.sqrt(Math.max((0.1 * target) ** 2, (target / 2.6) ** 2 - (D / 2) ** 2)); // écart possible à l'axe
   // Hors objectif : la distance (mode d'origine) ou le D+ (objectif dénivelé).
   const outOfRange = goalUp ? (res) => goalGap(goalUp, res.up) > 0 : (res) => res.L < dmin || res.L > dmax;
 
@@ -651,19 +673,22 @@ function solveLoop(g, router, tree, climbs, climbPath, ctx) {
   const snap = (px, py, role, rad) => {
     let best = -1, bestV = -Infinity;
     forEachNear(g, px, py, rad, (i, d2) => {
-      if (!(tree.len[i] <= dmax * 0.5)) return;
+      if (!(tree.len[i] + treeEnd.len[i] <= dmax)) return;
       // Parcours varié : pas de point de passage au bout d'une impasse (il imposerait un demi-tour).
       if (!circuitReps && g.adjStart[i + 1] - g.adjStart[i] <= 1) return;
       const e = g.elev[i];
       const v = (role === 'high' ? e : role === 'low' ? -e : 0) - Math.sqrt(d2) * 0.004;
       if (v > bestV) { bestV = v; best = i; }
     });
-    if (best < 0) best = nearestNode(g, px, py, (i) => tree.len[i] <= dmax * 0.5);
+    if (best < 0) best = nearestNode(g, px, py, (i) => tree.len[i] + treeEnd.len[i] <= dmax);
     return best;
   };
 
   const angleOf = (el) => el.t === 'c' ? el.c.ang : Math.atan2(g.y[el.n] - sy, g.x[el.n] - sx);
+  const alongOf = (el) => (el.t === 'c' ? along((g.x[el.c.A] + g.x[el.c.B]) / 2, (g.y[el.c.A] + g.y[el.c.B]) / 2) : along(g.x[el.n], g.y[el.n]));
   const order = (sol) => {
+    if (must && !sol.els.some((e) => e.c === must)) sol.els.push({ t: 'c', c: must }); // la côte choisie est toujours du parcours
+    if (straight) { sol.els.sort((p, q) => alongOf(p) - alongOf(q)); return; }
     const a0 = sol.a0;
     const norm = (a) => { let d = (a - a0) * sol.dir; d %= 2 * Math.PI; return d < 0 ? d + 2 * Math.PI : d; };
     sol.els.sort((p, q) => norm(angleOf(p)) - norm(angleOf(q)));
@@ -687,7 +712,7 @@ function solveLoop(g, router, tree, climbs, climbPath, ctx) {
         cur = el.c.B;
       } else cur = tgt;
     }
-    const back = router.leg(cur, s, sol.beta);
+    const back = router.leg(cur, end, sol.beta);
     if (!back) return null;
     add(back);
     const st = router.stats(path);
@@ -708,6 +733,18 @@ function solveLoop(g, router, tree, climbs, climbPath, ctx) {
   };
 
   const randomWaypoints = (k, scale) => {
+    if (straight) {
+      // De part et d'autre de l'axe, tantôt en haut, tantôt en bas.
+      const els = [], side = rand() < 0.5 ? 1 : -1;
+      let role = rand() < 0.5 ? 'high' : 'low';
+      for (let i = 1; i <= k; i++) {
+        const u = (i - 0.5 + (rand() - 0.5) * 0.8) / k, h = side * (rand() < 0.3 ? -1 : 1) * bulge * scale * Math.sin(Math.PI * Math.min(0.9, Math.max(0.1, u)));
+        const n = snap(sx + vx * u - (vy / D) * h, sy + vy * u + (vx / D) * h, role, Math.max(150, 0.3 * bulge));
+        if (n >= 0 && n !== s && n !== end) els.push({ t: 'w', n, role });
+        role = role === 'high' ? 'low' : 'high';
+      }
+      return els;
+    }
     const theta = rand() * 2 * Math.PI;
     const r = r0 * scale;
     const cx = sx + r * Math.cos(theta), cy = sy + r * Math.sin(theta);
@@ -777,7 +814,8 @@ function solveLoop(g, router, tree, climbs, climbPath, ctx) {
       const ratio = goalUp ? goalUp.target / Math.max(res.up, 1) : target / L;
       const f = Math.min(1.6, Math.max(0.6, Math.pow(ratio, 0.9) * (0.9 + rand() * 0.2)));
       for (const [e, i] of wps) {
-        const nx = sx + (g.x[e.n] - sx) * f, ny = sy + (g.y[e.n] - sy) * f;
+        const u = straight ? along(g.x[e.n], g.y[e.n]) : 0, bx = sx + vx * u, by = sy + vy * u; // on s'écarte de l'axe, ou du départ
+        const nx = bx + (g.x[e.n] - bx) * f, ny = by + (g.y[e.n] - by) * f;
         const n = snap(nx, ny, e.role, Math.max(120, 0.25 * r0));
         if (n >= 0) sol.els[i] = { ...e, n };
       }
@@ -905,7 +943,69 @@ function solveLoop(g, router, tree, climbs, climbPath, ctx) {
     revisit: res.revisit, evals,
     circuit: circuitReps ? sol.els.map((e) => ({
       length: e.c.len, gain: e.c.gain, grade: e.c.grade, reps: circuitReps,
-      top: [g.lat[e.c.B], g.lon[e.c.B]],
+      top: [g.lat[e.c.B], g.lon[e.c.B]], name: nameOf(g, climbPath(e.c)),
     })) : undefined,
   }));
+}
+
+// --- Côtes du coin ---------------------------------------------------------------------
+
+const kmText = (m) => (m / 1000).toFixed(1).replace('.', ',');
+
+/** Rue qui occupe le plus de longueur dans un chemin, ou null. */
+function nameOf(g, path) {
+  const sum = new Map();
+  for (const [e] of path) { const st = g.street[e]; if (st >= 0) sum.set(st, (sum.get(st) || 0) + g.len[e]); }
+  let best = null, bestL = 0;
+  for (const [st, l] of sum) if (l > bestL) { bestL = l; best = st; }
+  return best === null ? null : g.streetNames[best];
+}
+
+/**
+ * Les plus belles montées autour d'un point, les plus marquées et les plus proches d'abord.
+ * Chacune porte `nodes`, qui permet de la retrouver dans un autre graphe (voir climbFrom).
+ */
+export function listHills(g, { startLatLon, surface = 'mixed', avoidStairs = false, radius = 3000, count = 12 }) {
+  const router = new Router(g, surface, { avoidStairs });
+  const minComp = Math.min(g.mainSize, Math.max(200, g.mainSize * 0.2));
+  const s = nearestNode(g, ...project(g, startLatLon), (i) => g.compSize[g.comp[i]] >= minComp);
+  if (s < 0) return [];
+  const tree = router.tree(s, radius * 2.5);
+  const { climbs, path } = findClimbs(router, (i) => tree.len[i] <= radius * 1.6, { minGain: 15, minLen: 150, maxLen: 2200 });
+  const away = (c) => Math.min(tree.len[c.A], tree.len[c.B]);
+  for (const c of climbs) c.value = (c.gain * Math.sqrt(c.grade)) / (1 + away(c) / 4000);
+  climbs.sort((a, b) => b.value - a.value);
+  // Variété : pas deux fois la même rue, et trois côtes au plus par sommet.
+  const picked = pickDistinct(climbs.slice(0, 6000), path, g.M, 60, 0.15), out = [], names = new Set();
+  for (const c of picked) {
+    const name = nameOf(g, path(c));
+    if (name && names.has(name)) continue;
+    if (out.filter((h) => Math.hypot(g.x[h.c.B] - g.x[c.B], g.y[h.c.B] - g.y[c.B]) < 350).length >= 3) continue;
+    names.add(name);
+    out.push({ c, name });
+    if (out.length >= count) break;
+  }
+  return out.map(({ c, name }) => {
+    const p = path(c), m = materialize(g, p, c.A), nodes = [g.lat[c.A], g.lon[c.A]];
+    for (const [e, rev] of p) { const v = rev ? g.eu[e] : g.ev[e]; nodes.push(g.lat[v], g.lon[v]); }
+    return { name, length: c.len, gain: c.gain, grade: c.grade, away: away(c), nodes, lat: m.lat, lon: m.lon, ele: m.ele, dist: m.dist };
+  });
+}
+
+/** Retrouve une côte à partir de ses nœuds ; si le réseau a changé, le chemin est recalculé entre ses deux bouts. */
+function climbFrom(g, router, nodes) {
+  const at = (i) => nearestNode(g, ...project(g, [nodes[i * 2], nodes[i * 2 + 1]]), () => true);
+  const n = nodes.length / 2, A = at(0), B = at(n - 1);
+  let edges = [], cur = A;
+  for (let i = 1; i < n && edges; i++) {
+    const v = at(i);
+    let best = -1;
+    for (let p = g.adjStart[cur]; p < g.adjStart[cur + 1]; p++) if (g.adjTo[p] === v && (best < 0 || g.len[g.adjEdge[p]] < g.len[g.adjEdge[best]])) best = p;
+    if (best < 0) edges = null; else { edges.push([g.adjEdge[best], g.adjRev[best]]); cur = v; }
+  }
+  edges ||= router.leg(A, B, BETAS.length - 1);
+  const gain = g.elev[B] - g.elev[A];
+  if (!edges?.length || gain < 5) throw new Error('Cette côte n’est plus dans la zone chargée. Choisis-la de nouveau.');
+  const len = edges.reduce((l, [e]) => l + g.len[e], 0);
+  return { slot: -1, A, B, len, gain, grade: gain / len, edges };
 }
