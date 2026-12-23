@@ -59,6 +59,8 @@ const scenarios = {
     const c = await p.locator('#profile').boundingBox();
     await p.mouse.move(c.x + c.width * 0.3, c.y + 40); await p.mouse.down(); await p.mouse.move(c.x + c.width * 0.6, c.y + 40, { steps: 5 }); await shot('07-profil');
     ok(await p.locator('.pin-cursor').count() === 1, 'le profil montre la position sur la carte'); await p.mouse.up();
+    // Comme sur iPhone, où le partage existe : l'export doit quand même ouvrir le fichier (« Ouvrir dans Suunto »).
+    await p.evaluate(() => { navigator.canShare = () => true; navigator.share = async () => { window.shared = true; }; });
     const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 8000 }), p.tap('#gpx')]);
     const gpx = fs.readFileSync(await dl.path(), 'utf8'); ok((gpx.match(/<trkpt/g) || []).length > 100 && /<ele>/.test(gpx), `GPX : ${dl.suggestedFilename()}`);
     await p.tap('#edit'); await p.waitForTimeout(700); ok(await state(p) === 'setup', 'retour aux réglages');

@@ -1,4 +1,4 @@
-// Export GPX : partage natif sur téléphone (Strava, Garmin, Fichiers…), téléchargement ailleurs.
+// Export GPX.
 
 export function toGpx(route, name = 'Parcours D+') {
   const esc = (s) => s.replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
@@ -20,16 +20,16 @@ ${pts.join('\n')}
 `;
 }
 
-/** Propose le fichier à l'utilisateur. */
-export async function saveFile(text, filename, { share = false } = {}) {
-  const file = new File([text], filename, { type: 'application/gpx+xml' });
-  if (share && navigator.canShare?.({ files: [file] })) {
-    try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; } // sinon : téléchargement
-  }
+/**
+ * Ouvre le fichier par un simple lien de téléchargement. Surtout pas navigator.share() : sur iPhone,
+ * c'est l'aperçu du fichier qui propose « Ouvrir dans Suunto », pas le menu Partager.
+ */
+export function saveFile(text, filename) {
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(file);
+  a.href = URL.createObjectURL(new Blob([text], { type: 'application/gpx+xml' }));
   a.download = filename;
   document.body.appendChild(a);
   a.click();
-  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000); // l'aperçu peut relire le fichier un peu plus tard
 }

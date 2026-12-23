@@ -1,5 +1,5 @@
 // Vue « résultat » : variantes, chiffres, profil, export, et mémoire du dernier parcours.
-import { $, fmtInt, fmtKm, countUp, isPhone, store } from './util.js';
+import { $, fmtInt, fmtKm, countUp, store } from './util.js';
 import { Profile } from './profile.js';
 import { toGpx, saveFile } from './gpx.js';
 
@@ -82,13 +82,13 @@ addEventListener('resize', () => { if (results[current] && canvas.clientWidth) p
 
 // --- Export ---------------------------------------------------------------------------------------------
 
-$('gpx').onclick = async () => {
+$('gpx').onclick = () => {
   const r = results[current];
   if (!r) return;
   const label = r.kind === 'repeat' ? `Côte x${r.climb.reps}` : r.kind === 'circuit' ? `Côtes x${r.circuit[0].reps}` : 'Boucle';
   const name = `${label} ${fmtKm(r.distance)} km +${fmtInt(r.up)} m`;
   const file = `dplus-${label.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-')}-${(r.distance / 1000).toFixed(1)}km-${Math.round(r.up)}m.gpx`;
-  await saveFile(toGpx(r, name), file, { share: isPhone() });
+  saveFile(toGpx(r, name), file);
 };
 
 // --- Dernier parcours : retrouvé si l'appli a été fermée entre-temps -------------------------------------
