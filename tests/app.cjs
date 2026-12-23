@@ -59,6 +59,15 @@ const scenarios = {
     const c = await p.locator('#profile').boundingBox();
     await p.mouse.move(c.x + c.width * 0.3, c.y + 40); await p.mouse.down(); await p.mouse.move(c.x + c.width * 0.6, c.y + 40, { steps: 5 }); await shot('07-profil');
     ok(await p.locator('.pin-cursor').count() === 1, 'le profil montre la position sur la carte'); await p.mouse.up();
+    // Vrai geste tactile, qui dévie de 60 px à la verticale : le repère reste, et la carte le suit.
+    const cdp = await p.context().newCDPSession(p), touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    await touch('touchStart', c.x + 40, c.y + 80);
+    for (let i = 1; i <= 25; i++) { await touch('touchMove', c.x + 40 + i * 8, c.y + 80 + Math.min(60, i * 5)); await p.waitForTimeout(30); }
+    await p.waitForTimeout(900);
+    const tip = await p.evaluate(() => { const r = document.querySelector('.pin-cursor i')?.getBoundingClientRect(); return r && [r.x + r.width / 2, r.bottom]; });
+    const sheetTop = await top();
+    ok(tip && Math.abs(tip[0] - 195) < 12 && Math.abs(tip[1] - sheetTop / 2 - 24) < 20, `geste dévié : repère gardé et suivi par la carte (${tip?.map(Math.round)})`); await shot('10-suivi');
+    await touch('touchEnd'); await p.waitForTimeout(900); ok(await p.locator('.pin-cursor').count() === 0, 'vue d’ensemble au relâchement');
     // Comme sur iPhone, où le partage existe : l'export doit quand même ouvrir le fichier (« Ouvrir dans Suunto »).
     await p.evaluate(() => { navigator.canShare = () => true; navigator.share = async () => { window.shared = true; }; });
     const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 8000 }), p.tap('#gpx')]);

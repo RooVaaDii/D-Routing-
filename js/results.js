@@ -65,20 +65,23 @@ export function show(i) {
 
 const canvas = $('profile');
 let frame = 0, lastX = 0;
+let press = null; // appui en cours : { x, y, drag }, drag dès que le doigt a vraiment bougé
 function hover(e) {
   if (!results[current]) return;
   lastX = e.clientX;
+  if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 4) press.drag = true;
   frame ||= requestAnimationFrame(() => {
     frame = 0;
     const r = results[current], i = profile.indexAt(lastX - canvas.getBoundingClientRect().left);
     profile.draw({ at: i });
-    onHover({ lat: r.lat[i], lon: r.lon[i], ele: r.ele[i], high: (r.ele[i] - r.minEle) / Math.max(20, r.maxEle - r.minEle), climb: profile.g[i] >= CLIMB });
+    onHover({ lat: r.lat[i], lon: r.lon[i], ele: r.ele[i], high: (r.ele[i] - r.minEle) / Math.max(20, r.maxEle - r.minEle), climb: profile.g[i] >= CLIMB, drag: !!press?.drag });
   });
 }
 const leave = () => { cancelAnimationFrame(frame); frame = 0; if (results[current]) profile.draw(); onHover(null); };
-canvas.addEventListener('pointerdown', (e) => { canvas.setPointerCapture(e.pointerId); hover(e); });
+canvas.addEventListener('pointerdown', (e) => { canvas.setPointerCapture(e.pointerId); press = { x: e.clientX, y: e.clientY, drag: false }; hover(e); });
+canvas.addEventListener('touchmove', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false }); // Safari : pas de défilement pendant le geste
 canvas.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' || e.buttons) hover(e); });
-for (const t of ['pointerup', 'pointercancel', 'pointerleave']) canvas.addEventListener(t, (e) => { if (e.pointerType !== 'mouse' || t === 'pointerleave') leave(); });
+for (const t of ['pointerup', 'pointercancel', 'pointerleave']) canvas.addEventListener(t, (e) => { press = null; if (e.pointerType !== 'mouse' || t === 'pointerleave') leave(); else hover(e); });
 addEventListener('resize', () => { if (results[current] && canvas.clientWidth) profile.draw(); });
 
 // --- Export ---------------------------------------------------------------------------------------------

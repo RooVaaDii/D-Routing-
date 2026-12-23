@@ -196,7 +196,7 @@ h2 { font-size: 18px; font-weight: 800; font-stretch: 112%; letter-spacing: -.01
 .hero b { font-size: 25px; } .hero p:first-child b { font-size: 50px; letter-spacing: -.03em; }
 .hero.long p:first-child b { font-size: 40px; }
 .hero span { font-size: 14px; font-weight: 600; color: var(--sub); }
-#profile { width: 100%; height: 160px; display: block; margin-top: 8px; cursor: crosshair; touch-action: pan-y; }
+#profile { width: 100%; height: 160px; display: block; margin-top: 8px; cursor: crosshair; touch-action: none; } /* le doigt peut dévier à la verticale sans perdre le curseur */
 .goal-note { font-size: 14px; margin-top: 12px; padding: 11px 13px; background: var(--soft); }
 .climbs { margin-top: 12px; font-size: 14.5px; font-variant-numeric: tabular-nums; }
 .climbs li { display: grid; grid-template-columns: 34px 1fr auto; gap: 8px; padding: 8px 0; box-shadow: 0 1px 0 var(--rule); }

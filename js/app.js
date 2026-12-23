@@ -38,6 +38,7 @@ const cursorEl = pin('pin-cursor'), cursorTag = document.createElement('span');
 cursorEl.append(cursorTag, document.createElement('i'));
 const cursor = new maplibregl.Marker({ element: cursorEl, anchor: 'bottom', offset: [0, 5] });
 function moveCursor(p) {
+  if (p?.drag) follow(p); else unfollow();
   if (!p) return cursor.remove();
   cursorTag.textContent = `${fmtInt(p.ele)} m`;
   cursorEl.style.setProperty('--h', `${Math.round(16 + 52 * p.high)}px`);
@@ -64,6 +65,38 @@ function boundsOf(r) {
   let w = 180, s = 90, e = -180, n = -90;
   for (let i = 0; i < r.lat.length; i++) { w = Math.min(w, r.lon[i]); e = Math.max(e, r.lon[i]); s = Math.min(s, r.lat[i]); n = Math.max(n, r.lat[i]); }
   return [[w, s], [e, n]];
+}
+
+// Pendant qu'on glisse sur le profil, la carte s'approche un peu et accompagne le point ; au relâchement,
+// le parcours entier revient à l'écran. Les images intermédiaires sont lissées : le doigt peut sauter
+// de 200 m d'un coup sans que la carte saute aussi.
+let chase = null; // { x, y, z } : point visé et zoom courants, tx/ty/tz : cibles (repère Mercator 0 → 1)
+function follow(p) {
+  const m = maplibregl.MercatorCoordinate.fromLngLat([p.lon, p.lat]);
+  if (chase) { chase.tx = m.x; chase.ty = m.y; return; }
+  map.stop();
+  const b = visibleBox(), z = map.getZoom();
+  const mid = maplibregl.MercatorCoordinate.fromLngLat(map.unproject([(b.left + b.right) / 2, (b.top + b.bottom) / 2]));
+  chase = { x: mid.x, y: mid.y, z, tx: m.x, ty: m.y, tz: Math.max(z, Math.min(z + 1.6, 15.5)), last: performance.now() };
+  requestAnimationFrame(chaseFrame);
+}
+function chaseFrame(now) {
+  const c = chase;
+  if (!c) return;
+  const dt = Math.min(64, now - c.last), ease = (tau) => (reduceMotion ? 1 : 1 - Math.exp(-dt / tau));
+  c.last = now;
+  c.x += (c.tx - c.x) * ease(130); c.y += (c.ty - c.y) * ease(130); c.z += (c.tz - c.z) * ease(200);
+  // Le point suivi se place au milieu de la partie visible, au-dessus de la feuille (un peu plus bas
+  // que le centre : la lame du repère se dresse au-dessus de lui).
+  const b = visibleBox(), px = 512 * 2 ** c.z;
+  const dx = (b.left + b.right - innerWidth) / 2, dy = (b.top + b.bottom - innerHeight) / 2 + 24;
+  map.jumpTo({ center: new maplibregl.MercatorCoordinate(c.x - dx / px, c.y - dy / px).toLngLat(), zoom: c.z });
+  requestAnimationFrame(chaseFrame);
+}
+function unfollow() {
+  if (!chase) return;
+  chase = null;
+  if (getState() === 'result') frameRoute(ms(650));
 }
 
 // --- Ligne d'état et progression --------------------------------------------------------------------------
@@ -307,6 +340,7 @@ function drawVariants(routes, t = 0, gap = 0) {
   variants = routes.map((r, k) => scene?.addTrace(r.lat.length, (i) => [r.lat[i], r.lon[i]], { color: 'alt', width: 3, casing: 1.2, order: 2 })?.draw(ms(t), ms(k * gap)));
 }
 function clearRoutes() {
+  chase = null;
   showId++;
   for (const t of [...variants, route]) t?.remove(ms(250));
   variants = []; route = null;
