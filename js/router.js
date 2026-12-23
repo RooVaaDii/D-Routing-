@@ -74,6 +74,7 @@ class Heap {
 // --- Routeur ------------------------------------------------------------------
 
 const BETAS = [0, 5, 10, 16]; // intensité de l'attraction vers les pentes
+const GREED = 4;              // gonflement de l'estimation de l'A* (1 = optimal mais très lent)
 
 export class Router {
   constructor(g, surfacePref, { avoidStairs = false, avoidReuse = true, avoidSameStreet = true, hillCap = 0, maxClimbs = 0, noUturn = false } = {}) {
@@ -171,20 +172,24 @@ export class Router {
     return out.reverse();
   }
 
-  /** A* entre a et b avec coût « pente » et pénalité de réutilisation. */
+  /**
+   * A* entre a et b avec coût « pente » et pénalité de réutilisation.
+   * L'estimation de distance est volontairement gonflée (GREED) : le chemin n'est plus garanti
+   * optimal, mais il est trouvé 5 à 10 fois plus vite. À temps égal, la recherche teste donc bien
+   * plus de parcours et en trouve de meilleurs (mesuré : tests/bench.mjs).
+   */
   leg(a, b, betaIdx) {
-    const { reuseMul, streetMul, streetUsed } = this;
-    const street = this.g.street;
     if (a === b) return [];
     const g = this.g;
+    const { street, adjStart, adjEdge, adjTo, x, y } = g;
+    const { reuseMul, streetMul, streetUsed, dist, stamp, closed, prevP, heap, used } = this;
     const { c: C, minF } = this.hillCost[betaIdx];
     const tag = ++this.cur;
-    const { dist, stamp, closed, prevP, heap, used } = this;
-    const bx = g.x[b], by = g.y[b];
-    const hf = minF * 0.999;
+    const bx = x[b], by = y[b];
+    const hf = minF * GREED;
     heap.clear();
     dist[a] = 0; stamp[a] = tag; prevP[a] = -1;
-    heap.push(Math.hypot(g.x[a] - bx, g.y[a] - by) * hf, a);
+    heap.push(0, a);
     this.dijkstraCount++;
     let found = false;
     while (heap.n) {
@@ -193,15 +198,16 @@ export class Router {
       closed[u] = tag;
       if (u === b) { found = true; break; }
       const du = dist[u];
-      for (let p = g.adjStart[u]; p < g.adjStart[u + 1]; p++) {
-        const v = g.adjTo[p];
+      for (let p = adjStart[u], end = adjStart[u + 1]; p < end; p++) {
+        const v = adjTo[p];
         if (closed[v] === tag) continue;
-        const e = g.adjEdge[p];
+        const e = adjEdge[p];
         const st = street[e];
         const d = du + C[e] * (used[e] ? reuseMul : st >= 0 && streetUsed[st] ? streetMul : 1);
         if (stamp[v] !== tag || d < dist[v]) {
           stamp[v] = tag; dist[v] = d; prevP[v] = p;
-          heap.push(d + Math.hypot(g.x[v] - bx, g.y[v] - by) * hf, v);
+          const dx = x[v] - bx, dy = y[v] - by;
+          heap.push(d + Math.sqrt(dx * dx + dy * dy) * hf, v);
         }
       }
     }
@@ -215,6 +221,36 @@ export class Router {
       v = rev ? g.ev[e] : g.eu[e];
     }
     return out.reverse();
+  }
+
+  /**
+   * Allers-retours : le tracé revient sur ses pas, sur la même voie ou sur une voie parallèle
+   * (trottoir et chaussée, escalier et rue…). La détection est donc géométrique : autour de chaque
+   * point, on regarde si l'avant et l'après se superposent. idx : points du tracé.
+   */
+  backtracks(idx) {
+    const { sLat, sLon, center } = this.g;
+    const STEP = 20, WIDE2 = 22 * 22, ky = 111195, kx = ky * Math.cos(center[0] * Math.PI / 180);
+    const X = this.bx || (this.bx = []), Y = this.by || (this.by = []);
+    let n = 0, px = 0, py = 0, need = 0;
+    for (let k = 0; k < idx.length; k++) {
+      const x = (sLon[idx[k]] - center[1]) * kx, y = (sLat[idx[k]] - center[0]) * ky;
+      if (k) {
+        const d = Math.sqrt((x - px) * (x - px) + (y - py) * (y - py));
+        let t = need;
+        for (; t <= d; t += STEP) { X[n] = px + (x - px) * t / d; Y[n++] = py + (y - py) * t / d; }
+        need = t - d;
+      }
+      px = x; py = y;
+    }
+    const near = (i, j) => { const dx = X[i] - X[j], dy = Y[i] - Y[j]; return dx * dx + dy * dy < WIDE2; };
+    let uturns = 0, spur = 0;
+    for (let i = 1; i < n - 1; i++) {
+      let k = 1;
+      while (i - k >= 0 && i + k < n && (near(i - k, i + k) || (i + k + 1 < n && near(i - k, i + k + 1)) || near(i - k, i + k - 1))) k++;
+      if (k > 2) { uturns++; spur += (k - 1) * STEP; i += k; }
+    }
+    return { uturns, spur };
   }
 
   /** Statistiques d'un parcours (liste de traversées). */
@@ -267,19 +303,7 @@ export class Router {
     // Nombre de montées limité : les montées (≥ 10 m, comme « Montées » affiché) au-delà des N
     // plus grandes ne rapportent plus rien et coûtent ; quelques grandes montées plutôt que
     // beaucoup de petites.
-    // Demi-tours : le tracé revient aussitôt sur ses pas (aller-retour dans une impasse, zigzag à
-    // un carrefour). On compte les demi-tours et la longueur parcourue deux fois de suite.
-    if (this.noUturn) {
-      let uturns = 0, spur = 0;
-      for (let k = 1; k < path.length; k++) {
-        if (path[k][0] !== path[k - 1][0] || path[k][1] === path[k - 1][1]) continue;
-        uturns++;
-        for (let a = k - 1, b = k; a >= 0 && b < path.length && path[b][0] === path[a][0] && path[b][1] !== path[a][1]; a--, b++) {
-          spur += g.len[path[a][0]];
-        }
-      }
-      out.uturns = uturns; out.spur = spur;
-    }
+    if (this.noUturn) Object.assign(out, this.backtracks(idx));
     if (this.maxClimbs > 0) {
       const gains = prof.climbs.filter((c) => c >= 10).sort((a, b) => b - a);
       out.climbsOver = Math.max(0, gains.length - this.maxClimbs);
@@ -419,7 +443,7 @@ export function materialize(g, path, startNode) {
 
 function fastDist(la1, lo1, la2, lo2) {
   const k = Math.cos(((la1 + la2) / 2) * Math.PI / 180);
-  const dx = (lo2 - lo1) * k * 111319.49, dy = (la2 - la1) * 111319.49;
+  const dx = (lo2 - lo1) * k * 111194.93, dy = (la2 - la1) * 111194.93;
   return Math.sqrt(dx * dx + dy * dy);
 }
 
@@ -504,7 +528,8 @@ function project(g, [lat, lon]) {
 
 function distPenalty(L, dmin, dmax, upPerKm) {
   const dev = L < dmin ? dmin - L : L > dmax ? L - dmax : 0;
-  return (dev / 1000) * (60 + 3 * upPerKm);
+  // La plage est un engagement affiché à l'utilisateur : en sortir coûte d'emblée 25 points.
+  return dev ? 25 + (dev / 1000) * (60 + 3 * upPerKm) : 0;
 }
 
 // --- Objectif « dénivelé » : atteindre la plage de D+ visée, puis le plus court possible ---
@@ -668,17 +693,17 @@ function solveLoop(g, router, tree, climbs, climbPath, ctx) {
     const st = router.stats(path);
     const upPerKm = st.up / Math.max(st.L / 1000, 0.1);
     // On optimise la « qualité » des montées (les mini-bosses ne rapportent rien).
-    const q = st.quality - 1.5 * st.excess - (st.climbsOver !== undefined ? 1.5 * st.extraQ + 20 * st.climbsOver : 0)
-      // Demi-tour : 30 points chacun + 0,05 par mètre parcouru en aller-retour (une impasse de 200 m
-      // gravie pour quelques mètres de D+ n'en vaut plus la peine).
-      - (st.uturns !== undefined ? 30 * st.uturns + 0.05 * st.spur : 0);
+    const q = st.quality - 1.5 * st.excess - (st.climbsOver !== undefined ? 1.5 * st.extraQ + 20 * st.climbsOver : 0);
+    // Aller-retour : 15 points chacun + 0,15 par mètre (une impasse de 200 m gravie pour quelques
+    // mètres de D+ n'en vaut plus la peine).
+    const zigzag = st.uturns !== undefined ? 15 * st.uturns + 0.15 * st.spur : 0;
     let score;
     if (goalUp) {
       // Part du D+ venant de vraies montées : les « dents de scie » restent pénalisées.
       const shape = Math.min(1, Math.max(0, q / Math.max(st.up, 1)));
       score = goalUp.target * (0.6 + 0.4 * shape) * (1 - wOverlap * st.overlap) * (1 - wStreet * st.revisit)
-        - goalPenalty(goalUp, st.up, st.L) - distPenalty(st.L, dmin, dmax, upPerKm);
-    } else score = q * (1 - wOverlap * st.overlap) * (1 - wStreet * st.revisit) - distPenalty(st.L, dmin, dmax, upPerKm);
+        - goalPenalty(goalUp, st.up, st.L) - zigzag - distPenalty(st.L, dmin, dmax, upPerKm);
+    } else score = (q - zigzag) * (1 - wOverlap * st.overlap) * (1 - wStreet * st.revisit) - distPenalty(st.L, dmin, dmax, upPerKm);
     return { path, ...st, score };
   };
 
@@ -860,6 +885,9 @@ function solveLoop(g, router, tree, climbs, climbPath, ctx) {
   report(true);
 
   // Résultats variés : on écarte les tracés trop semblables.
+  // Ceux qui respectent la plage et le nombre de montées demandés passent toujours avant les autres.
+  const miss = (r) => (outOfRange(r) ? 2 : 0) + (r.climbsOver > 0 ? 1 : 0);
+  pool.sort((a, b) => miss(a.res) - miss(b.res) || b.res.score - a.res.score);
   const out = [];
   for (const { sol, res } of pool) {
     const set = new Set(res.path.map(([e]) => e));

@@ -1,0 +1,19 @@
+{
+  "name": "D+ Routing",
+  "short_name": "D+ Routing",
+  "description": "Des parcours de course à pied qui cherchent le dénivelé, autour de n'importe quel départ.",
+  "lang": "fr",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#F6F6F4",
+  "theme_color": "#F6F6F4",
+  "categories": ["sports", "health", "navigation"],
+  "icons": [
+    { "src": "assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "assets/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

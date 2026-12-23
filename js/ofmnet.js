@@ -1,5 +1,5 @@
-// Worker : réseau praticable à pied construit à partir des tuiles vectorielles OpenFreeMap
-// (couche « transportation » d'OpenMapTiles, zoom 14), au lieu de l'API Overpass.
+// Réseau praticable à pied construit à partir des tuiles vectorielles OpenFreeMap
+// (couche « transportation » d'OpenMapTiles, zoom 14). Tourne dans js/worker.js.
 // Les tuiles sont servies par un CDN rapide et mises en cache par le service worker.
 //
 // Les tuiles sont simplifiées : des sommets de jonction manquent (une rue s'arrête contre une
@@ -7,55 +7,54 @@
 // - croisement de deux segments au même niveau (hors ponts / tunnels) → nœud commun ;
 // - extrémité libre à moins d'un mètre environ d'un autre segment → raccrochée à ce segment ;
 // - rues coupées au bord des tuiles → recollées (tolérance un peu plus large).
-// Résultat : des « ways » au format Overpass (nodes, geometry, tags) pour js/graph.js, inchangé.
+// Résultat : des « ways » (nodes, geometry, tags) prêts pour js/graph.js.
 import Pbf from '../vendor/mvt/pbf.js';
 import { VectorTile } from '../vendor/mvt/vector-tile.js';
+import { localFrame, WORLD_M } from './geo.js';
 
 const Z = 14, EXT = 4096, WORLD = EXT * 2 ** Z;
-const PARALLEL = 6;
-const TOL = 2;        // raccord d'une extrémité libre (unités de tuile, ~0,8 m à Paris)
-const TOL_EDGE = 6;   // raccord au bord d'une tuile
-const CELL = 64;      // grille d'index spatial (unités)
-
-let tileUrl = null;
-
-self.onmessage = async (ev) => {
-  const { id, bbox } = ev.data;
-  try {
-    const res = await build(bbox, (done, total) => self.postMessage({ id, type: 'progress', done, total }));
-    self.postMessage({ id, type: 'done', ...res });
-  } catch (e) {
-    self.postMessage({ id, type: 'error', message: e.message || String(e) });
-  }
-};
+const PARALLEL = 8;
+const TILE_MS = 15000; // délai maximal par tuile, avant nouvel essai
+const TOL = 2;         // raccord d'une extrémité libre (unités de tuile, ~0,8 m à Paris)
+const TOL_EDGE = 6;    // raccord au bord d'une tuile
+const CELL = 64;       // grille d'index spatial (unités)
 
 const lon2x = (lon) => ((lon + 180) / 360) * WORLD;
 const lat2y = (lat) => { const s = Math.sin(lat * Math.PI / 180); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * WORLD; };
-const r6 = (v) => Math.round(v * 1e6) / 1e6; // ~10 cm : allège le texte transmis
 const x2lon = (x) => (x / WORLD) * 360 - 180;
 const y2lat = (y) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / WORLD))) * 180) / Math.PI;
 
-async function tileTemplate() {
-  if (tileUrl) return tileUrl;
-  const r = await fetch('https://tiles.openfreemap.org/planet');
-  if (!r.ok) throw new Error(`OpenFreeMap : HTTP ${r.status}`);
-  tileUrl = (await r.json()).tiles[0];
-  return tileUrl;
-}
-
-async function fetchTile(tpl, x, y) {
-  const url = tpl.replace('{z}', Z).replace('{x}', x).replace('{y}', y);
-  for (let attempt = 0; ; attempt++) {
+/** fetch avec délai maximal, annulation et trois essais. */
+export async function fetchRetry(url, { signal, ms = TILE_MS, tries = 3 } = {}) {
+  for (let attempt = 1; ; attempt++) {
+    const ctrl = new AbortController();
+    const stop = () => ctrl.abort();
+    signal?.addEventListener('abort', stop);
+    const timer = setTimeout(stop, ms);
     try {
-      const r = await fetch(url);
+      if (signal?.aborted) stop();
+      const r = await fetch(url, { signal: ctrl.signal });
       if (r.status === 204 || r.status === 404) return null; // rien ici (mer…)
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      return new Uint8Array(await r.arrayBuffer());
+      return await r.arrayBuffer(); // le corps compte dans le délai
     } catch (e) {
-      if (attempt >= 2) throw new Error(`tuile ${x}/${y} : ${e.message}`);
-      await new Promise((s) => setTimeout(s, 800 * (attempt + 1)));
+      if (signal?.aborted) throw new DOMException('Zone remplacée', 'AbortError');
+      if (attempt >= tries) throw new Error(e.name === 'AbortError' ? 'pas de réponse' : e.message);
+      await new Promise((s) => setTimeout(s, 400 * attempt));
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', stop);
     }
   }
+}
+
+let tileUrl = null; // modèle d'adresse des tuiles (daté : change à chaque mise à jour des données)
+async function tileTemplate(signal) {
+  if (!tileUrl) {
+    const buf = await fetchRetry('https://tiles.openfreemap.org/planet', { signal });
+    tileUrl = JSON.parse(new TextDecoder().decode(buf)).tiles[0];
+  }
+  return tileUrl;
 }
 
 // --- Étiquettes OpenMapTiles → étiquettes OSM attendues par le graphe -----------------------------
@@ -105,37 +104,59 @@ function clipLine(pts, x0, y0, x1, y1) {
   return out.filter((l) => l.length >= 2);
 }
 
-async function build(bbox, onProgress) {
-  const tpl = await tileTemplate();
-  const tx0 = Math.floor(lon2x(bbox.w) / EXT), tx1 = Math.floor(lon2x(bbox.e) / EXT);
-  const ty0 = Math.floor(lat2y(bbox.n) / EXT), ty1 = Math.floor(lat2y(bbox.s) / EXT);
+/**
+ * Réseau du disque (centre [lat, lon], rayon en m).
+ * onTile({ done, total, tile, lines }) : tuile reçue ; `tile` = son carré, `lines` = ses rues
+ * (segments x0,y0,x1,y1 en mètres autour du centre), pour l'affichage pendant le chargement.
+ */
+export async function loadNetwork(center, radius, { onTile, onStart, signal } = {}) {
+  const cx = lon2x(center[1]), cy = lat2y(center[0]);
+  const frame = localFrame(center);
+  const k = frame.scale * WORLD_M / WORLD;        // unités de tuile → mètres
+  const r = radius / k;
+  const circle = { cx, cy, r2: (r * 1.02) ** 2 };
   const jobs = [];
-  for (let x = tx0; x <= tx1; x++) for (let y = ty0; y <= ty1; y++) jobs.push([x, y]);
-  // Cercle de la zone (en unités globales) : les coins de la grille de tuiles sont écartés.
-  const cx = (lon2x(bbox.w) + lon2x(bbox.e)) / 2, cy = (lat2y(bbox.n) + lat2y(bbox.s)) / 2;
-  const circle = { cx, cy, r2: ((lon2x(bbox.e) - lon2x(bbox.w)) / 2) ** 2 * 1.04 };
-  // Tuiles entièrement hors du cercle : inutile de les télécharger.
-  const keep = ([x, y]) => {
-    const nx = Math.max(x * EXT, Math.min(cx, (x + 1) * EXT)), ny = Math.max(y * EXT, Math.min(cy, (y + 1) * EXT));
-    return (nx - cx) ** 2 + (ny - cy) ** 2 <= circle.r2;
-  };
-  for (let i = jobs.length - 1; i >= 0; i--) if (!keep(jobs[i])) jobs.splice(i, 1);
+  for (let x = Math.floor((cx - r) / EXT); x * EXT <= cx + r; x++) {
+    for (let y = Math.floor((cy - r) / EXT); y * EXT <= cy + r; y++) {
+      // Distance du centre à la tuile : celles hors du disque ne sont pas téléchargées.
+      const dx = Math.max(x * EXT - cx, 0, cx - (x + 1) * EXT), dy = Math.max(y * EXT - cy, 0, cy - (y + 1) * EXT);
+      const d2 = dx * dx + dy * dy;
+      if (d2 <= circle.r2) jobs.push({ x, y, d2 });
+    }
+  }
+  jobs.sort((a, b) => a.d2 - b.d2); // du départ vers l'extérieur
   const total = jobs.length;
-  let done = 0;
-  onProgress(0, total);
+  const square = (t) => [(t.x * EXT - cx) * k, (t.y * EXT - cy) * k, EXT * k];
+  onStart?.({ total, tiles: jobs.map(square) });
+  const tpl = await tileTemplate(signal);
 
-  const lines = [];   // { pts: [[x, y, edge?]], tags, level }
-  const names = [];   // segments nommés : [x0, y0, x1, y1, name]
-  const queue = jobs.slice();
+  const lines = [];   // { pts: [[x, y, bord?]], tags, level }
+  const names = [];   // segments nommés : [x0, y0, x1, y1, nom]
+  let done = 0, next = 0;
   await Promise.all(Array.from({ length: PARALLEL }, async () => {
-    while (queue.length) {
-      const [x, y] = queue.shift();
-      const buf = await fetchTile(tpl, x, y);
-      if (buf) decodeTile(buf, x, y, lines, names, circle);
-      onProgress(++done, total);
+    while (next < jobs.length) {
+      const i = next++, t = jobs[i];
+      const url = tpl.replace('{z}', Z).replace('{x}', t.x).replace('{y}', t.y);
+      const buf = await fetchRetry(url, { signal });
+      const from = lines.length;
+      if (buf) decodeTile(buf, t.x, t.y, lines, names, circle);
+      onTile?.({ done: ++done, total, index: i, lines: drawable(lines, from, cx, cy, k) });
     }
   }));
-  return nodeAndExport(lines, names, total);
+  return { elements: nodeAndExport(lines, names), tiles: total };
+}
+
+/** Rues d'une tuile pour l'affichage : segments à plat, en mètres ; trottoirs et allées écartés. */
+function drawable(lines, from, cx, cy, k) {
+  const out = [];
+  for (let i = from; i < lines.length; i++) {
+    const { pts, tags } = lines[i];
+    if (tags.highway === 'footway' || tags.highway === 'service' || tags.highway === 'steps' || tags.tunnel) continue;
+    for (let j = 1; j < pts.length; j++) {
+      out.push((pts[j - 1][0] - cx) * k, (pts[j - 1][1] - cy) * k, (pts[j][0] - cx) * k, (pts[j][1] - cy) * k);
+    }
+  }
+  return Float32Array.from(out);
 }
 
 function decodeTile(buf, tx, ty, lines, names, circle) {
@@ -169,7 +190,7 @@ function decodeTile(buf, tx, ty, lines, names, circle) {
 }
 
 // --- Topologie ------------------------------------------------------------------------------------------
-function nodeAndExport(lines, names, tiles) {
+function nodeAndExport(lines, names) {
   // Segments indexés dans une grille.
   const segLine = [], segK = []; // segment s = sommets k et k+1 de la ligne segLine[s]
   const grid = new Map();
@@ -268,34 +289,30 @@ function nodeAndExport(lines, names, tiles) {
     return best;
   };
 
-  // 4) Export au format Overpass : nœuds partagés = mêmes coordonnées (au 1/8 d'unité près).
+  // 4) Export : nœuds partagés = mêmes coordonnées (au 1/8 d'unité près).
   const ids = new Map();
-  let nextId = 1, wayId = 1;
-  const idOf = (x, y) => { const k = `${q(x)},${q(y)}`; let id = ids.get(k); if (!id) ids.set(k, (id = nextId++)); return id; };
-  // Texte écrit au fil de l'eau (pas d'objets intermédiaires : moins de mémoire sur téléphone).
-  const out = [];
-  let ways = 0;
+  const S = 2 ** 26; // clé numérique unique (x, y arrondis), plus légère qu'un texte
+  const x0 = q(lines[0]?.pts[0][0] ?? 0) - S / 2, y0 = q(lines[0]?.pts[0][1] ?? 0) - S / 2;
+  const idOf = (x, y) => { const key = (q(x) - x0) * S + (q(y) - y0); let id = ids.get(key); if (id === undefined) ids.set(key, (id = ids.size)); return id; };
+  const ways = [];
   for (let li = 0; li < lines.length; li++) {
     const l = lines[li];
-    lines[li] = null; // libéré au fur et à mesure
-    const seq = [];
-    for (let k = 0; k < l.pts.length; k++) {
-      seq.push(l.pts[k]);
-      const sp = l.splits?.get(k);
-      if (sp) for (const [, x, y] of sp.sort((a, b) => a[0] - b[0])) seq.push([x, y]);
-    }
-    const nodes = [], geom = [];
-    for (const [x, y] of seq) {
+    lines[li] = null; // libéré au fur et à mesure (mémoire du téléphone)
+    const nodes = [], geometry = [];
+    const add = (x, y) => {
       const id = idOf(x, y);
-      if (nodes[nodes.length - 1] === id) continue;
-      nodes.push(id); geom.push(`{"lat":${r6(y2lat(y))},"lon":${r6(x2lon(x))}}`);
+      if (nodes.length && nodes[nodes.length - 1] === id) return;
+      nodes.push(id); geometry.push({ lat: y2lat(y), lon: x2lon(x) });
+    };
+    for (let k = 0; k < l.pts.length; k++) {
+      add(l.pts[k][0], l.pts[k][1]);
+      const sp = l.splits?.get(k);
+      if (sp) for (const [, x, y] of sp.sort((a, b) => a[0] - b[0])) add(x, y);
     }
     if (nodes.length < 2) continue;
-    const m = seq[seq.length >> 1], m0 = seq[(seq.length >> 1) - 1] || m;
-    const name = nameAt((m[0] + m0[0]) / 2, (m[1] + m0[1]) / 2);
-    const tags = JSON.stringify(name ? { ...l.tags, name } : l.tags);
-    out.push(`{"type":"way","id":${++ways},"nodes":[${nodes.join(',')}],"geometry":[${geom.join(',')}],"tags":${tags}}`);
+    const h = l.pts.length >> 1, a = l.pts[h - 1] || l.pts[0], b = l.pts[h];
+    const name = nameAt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+    ways.push({ type: 'way', id: ways.length + 1, nodes, geometry, tags: name ? { ...l.tags, name } : l.tags });
   }
-  return { text: `{"elements":[${out.join(',')}]}`, tiles, ways };
+  return ways;
 }
-export { build };

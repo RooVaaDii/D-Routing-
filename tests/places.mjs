@@ -1,0 +1,30 @@
+// Vérifie sur un vrai terrain que les réglages sont respectés : `node tests/places.mjs dulong`
+import { solve } from '../js/router.js';
+import { terrain, spurs } from './terrain.mjs';
+const name = process.argv[2] || 'dulong', { graph: g, center } = await terrain(name);
+let bad = 0;
+const check = (ok, msg) => { if (!ok) { bad++; console.log(`   ÉCHEC ${msg}`); } };
+const back = (r) => spurs(r).reduce((a, b) => a + b, 0);
+const base = { startLatLon: center, mode: 'loop', dmin: 11400, dmax: 12600, surface: 'mixed', budgetMs: 2000, avoidReuse: true, avoidSameStreet: true, hillCap: 2 };
+const run = (label, extra, test) => {
+  const routes = [1].flatMap((seed) => {
+    const r = solve(g, { ...base, ...extra, seed }).routes;
+    check(r.length >= 1, 'aucun parcours');
+    if (r[0]) test?.(r[0]);
+    return r;
+  });
+  console.log(`${label} : ${routes.map((x) => `${(x.distance / 1000).toFixed(1)} km +${Math.round(x.up)} (${x.bigClimbs} m., ${back(x)} m ar, ${Math.round((x.overlap || 0) * 100)} %)`).join(' | ')}`);
+};
+const inRange = (r) => check(r.distance >= 11395 && r.distance <= 12605, `distance ${r.distance | 0}`);
+console.log(`${name} : ${g.N} nœuds, composante principale ${Math.round(100 * g.mainSize / g.N)} %   (m. = montées, ar = allers-retours, % = recouvrement)`);
+check(g.mainSize / g.N > 0.9, 'réseau morcelé');
+run('par défaut', {}, (r) => { inRange(r); check(back(r) <= 300, `${back(r)} m d’allers-retours`); check(r.overlap < 0.12, `recouvrement ${r.overlap}`); });
+run('options libres', { avoidReuse: false, avoidSameStreet: false, hillCap: 0 }, inRange);
+run('2 montées au plus', { maxClimbs: 2 }, (r) => { inRange(r); check(r.bigClimbs <= 2, `${r.bigClimbs} montées`); });
+run('chemins', { surface: 'trail' }, inRange);
+run('sans escaliers', { avoidStairs: true }, inRange);
+run('répétitions', { mode: 'repeat' }, (r) => check(r.climb.reps >= 2, 'une seule montée'));
+run('circuit ×2', { mode: 'repeat', reps: 2 }, (r) => check(r.circuit?.length >= 1, 'pas de côte'));
+for (const up of [150, 300]) run(`objectif +${up} m`, { dmin: 1000, dmax: Math.max(4, up / 25) * 1000, upTarget: up, upTol: 0.1 },
+  (r) => check(r.up >= up * 0.88 && r.up <= up * 1.12, `D+ ${r.up | 0}`));
+console.log(bad ? `${bad} échec(s)` : 'tout est bon'); process.exit(bad ? 1 : 0);

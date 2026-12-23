@@ -1,0 +1,104 @@
+// Vue « résultat » : variantes, chiffres, profil, export, et mémoire du dernier parcours.
+import { $, fmtInt, fmtKm, countUp, isPhone, store } from './util.js';
+import { Profile } from './profile.js';
+import { toGpx, saveFile } from './gpx.js';
+
+const LAST = 'dplus-last-v1';
+let results = [], current = 0, context = {}, profile = null;
+let onShow = () => {}, onHover = () => {};
+
+export function initResults(o) { onShow = o.onShow; onHover = o.onHover; profile = new Profile($('profile'), o.colors); }
+export const currentRoute = () => results[current];
+export const allRoutes = () => results;
+export const currentIndex = () => current;
+export const drawProfile = (reveal) => profile.draw({ reveal });
+
+/** ctx : { goal: { up, lo, hi, maxKm } | null, demSource } */
+export function setResults(routes, ctx) {
+  results = routes; context = ctx;
+  $('variants').replaceChildren(...routes.map((r, i) => {
+    const b = document.createElement('button'), up = document.createElement('b'), km = document.createElement('small');
+    b.type = 'button'; b.role = 'tab';
+    up.textContent = `+${fmtInt(r.up)} m`; km.textContent = `${fmtKm(r.distance)} km`;
+    b.append(up, km);
+    b.onclick = () => { if (i !== current) show(i); };
+    return b;
+  }));
+  $('variants').hidden = routes.length < 2;
+}
+
+export function show(i) {
+  current = i;
+  const r = results[i];
+  [...$('variants').children].forEach((b, k) => { b.classList.toggle('on', k === i); b.setAttribute('aria-selected', String(k === i)); });
+  countUp($('rUp'), r.up, (x) => `+${fmtInt(x)}`);
+  countUp($('rDist'), r.distance, fmtKm);
+
+  // Côtes de la séance : une ligne par côte (montées, longueur, pente, gain).
+  const row = (c) => `<li><b>×${c.reps}</b><span>${fmtInt(c.length)} m à ${(c.grade * 100).toFixed(1).replace('.', ',')} %</span><b>+${fmtInt(c.gain)} m</b></li>`;
+  $('rClimb').hidden = r.kind === 'loop';
+  $('rClimb').innerHTML = r.kind === 'repeat'
+    ? `${row(r.climb)}<li class="sub">Accès depuis le départ : ${fmtKm(r.climb.approach)} km, aller puis retour</li>`
+    : (r.circuit || []).map(row).join('');
+
+  // Objectif dénivelé hors d'atteinte : on le dit, et on propose quoi changer.
+  const { goal } = context, off = goal && (r.up < goal.lo || r.up > goal.hi);
+  $('rGoal').hidden = !off;
+  if (off) {
+    $('rGoal').textContent = r.up < goal.lo
+      ? `L’objectif de +${fmtInt(goal.up)} m n’est pas atteignable ici en moins de ${fmtInt(goal.maxKm)} km. Essaie un départ plus vallonné ou une marge plus large.`
+      : `Un peu plus que les +${fmtInt(goal.up)} m visés : pas de parcours plus juste ici.`;
+  }
+  const facts = [
+    ['Descente', `${fmtInt(r.down)} m`], ['Altitude', `${fmtInt(r.minEle)} à ${fmtInt(r.maxEle)} m`],
+    ['Par km', `+${fmtInt(r.up / (r.distance / 1000))} m`],
+    r.kind === 'repeat' ? ['Répétitions', r.climb.reps] : ['Montées', r.bigClimbs],
+  ];
+  $('rFacts').innerHTML = facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
+  $('source').textContent = `${r.kind === 'loop' && r.overlap > 0.05 ? `${Math.round(r.overlap * 100)} % du tracé est emprunté deux fois. ` : ''}Rues OpenStreetMap, altitudes ${context.demSource}.`;
+  profile.setRoute(r);
+  onShow(i);
+}
+
+// --- Curseur synchronisé profil ↔ carte ------------------------------------------------------------
+
+const canvas = $('profile');
+let frame = 0, lastX = 0;
+function hover(e) {
+  if (!results[current]) return;
+  lastX = e.clientX;
+  frame ||= requestAnimationFrame(() => {
+    frame = 0;
+    const r = results[current], i = profile.indexAt(lastX - canvas.getBoundingClientRect().left);
+    profile.draw({ at: i });
+    onHover([r.lat[i], r.lon[i]]);
+  });
+}
+const leave = () => { cancelAnimationFrame(frame); frame = 0; if (results[current]) profile.draw(); onHover(null); };
+canvas.addEventListener('pointerdown', (e) => { canvas.setPointerCapture(e.pointerId); hover(e); });
+canvas.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' || e.buttons) hover(e); });
+for (const t of ['pointerup', 'pointercancel', 'pointerleave']) canvas.addEventListener(t, (e) => { if (e.pointerType !== 'mouse' || t === 'pointerleave') leave(); });
+addEventListener('resize', () => { if (results[current] && canvas.clientWidth) profile.draw(); });
+
+// --- Export ---------------------------------------------------------------------------------------------
+
+$('gpx').onclick = async () => {
+  const r = results[current];
+  if (!r) return;
+  const label = r.kind === 'repeat' ? `Côte x${r.climb.reps}` : r.kind === 'circuit' ? `Côtes x${r.circuit[0].reps}` : 'Boucle';
+  const name = `${label} ${fmtKm(r.distance)} km +${fmtInt(r.up)} m`;
+  const file = `dplus-${label.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-')}-${(r.distance / 1000).toFixed(1)}km-${Math.round(r.up)}m.gpx`;
+  await saveFile(toGpx(r, name), file, { share: isPhone() });
+};
+
+// --- Dernier parcours : retrouvé si l'appli a été fermée entre-temps -------------------------------------
+
+const num = (a, d) => Array.from(a, (x) => +x.toFixed(d));
+export function rememberResults(start, label) {
+  const keep = ({ lat, lon, ele, dist, distance, up, down, minEle, maxEle, bigClimbs, kind, overlap, climb, circuit }) => ({
+    lat: num(lat, 6), lon: num(lon, 6), ele: num(ele, 1), dist: num(dist, 0), distance, up, down, minEle, maxEle, bigClimbs, kind, overlap, circuit,
+    climb: climb && { ...climb, coords: undefined },
+  });
+  store.set(LAST, { start, label, context, routes: results.map(keep) });
+}
+export const lastResults = () => store.get(LAST);

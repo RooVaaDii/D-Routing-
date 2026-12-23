@@ -6,28 +6,24 @@ En ligne : https://roovaadii.github.io/D-Routing-/
 
 ## Fonctionnalités
 
-- **Départ** : adresse (Nominatim), position GPS ou toucher la carte (le marqueur se déplace).
+- **Départ** : adresse ou lieu avec propositions pendant la frappe, position GPS ou toucher la carte (le marqueur se déplace).
 - **Objectif** : *distance* (curseur 2–42 km) ou *dénivelé* (curseur 50–1 500 m de D+ : le parcours le plus court qui atteint ce dénivelé). Marge ±5 / ±10 / ±20 %, avec la plage affichée (« entre 11,4 et 12,6 km »).
 - **Type de sortie**
   - *Parcours varié* : une boucle qui enchaîne les vraies montées du coin.
   - *Répétitions de côte* : en « Auto », la meilleure côte du coin, montée autant de fois que la distance (ou le dénivelé visé) le demande ; avec N montées par côte, un circuit de plusieurs côtes, chacune montée N fois.
 - **Options** (pondérations, pas interdictions) : remonter une même côte 1 fois / 2 / 3 / sans limite et nombre de montées au plus 2 / 3 / 5 / sans limite (parcours varié), ne pas repasser par le même tronçon, ne pas revenir sur une rue déjà prise (même nom OSM, même sur une autre portion), éviter les escaliers. Surface : mixte, route ou chemin.
 - **Résultat** : D+ / D−, altitude min–max, D+/km, nombre de montées, profil altimétrique interactif synchronisé avec la carte, 3 variantes, export **GPX**.
-- **Recherche visible** (rendu GPU, MapLibre) :
-  - *Réseau OpenStreetMap* : une grille de tuiles autour du départ se balaie en vagues pendant le téléchargement, puis le réseau la remplace, anneau par anneau ;
-  - *Altitudes* : un disque grandit depuis le départ avec la progression et dévoile le relief (ombrage + teinte d'altitude) ;
-  - si le terrain est déjà préchargé, cette séquence est rejouée en accéléré ;
-  - *Recherche* : la carte dézoome, les options testées se dessinent et s'accumulent, le meilleur du moment en orange ; à la fin, elles s'éliminent une à une jusqu'aux 3 parcours retenus, puis le choisi se trace avec le profil (les deux autres restent en fin sur la carte).
-- **Rapide** : le terrain est préchargé dès que le départ est placé ; réseau OSM téléchargé par tuiles de ~2 km (petites requêtes, deux à la fois, gardées en cache : seules les tuiles manquantes sont retéléchargées) et altitudes IGN gardées en cache (IndexedDB), tuiles, polices de carte et tuiles d'altitude en cache (service worker).
+- **Recherche visible** : vague de petites tuiles pendant le téléchargement, rues qui apparaissent à leur arrivée, courbes de niveau dévoilées depuis le départ, parcours testés qui se dessinent puis s'éliminent jusqu'aux 3 retenus. Rejouée en accéléré si le terrain est déjà là ; réduite au minimum si le système demande moins d'animations.
+- **Application installable (PWA)** : icône, écran de lancement, ouverture instantanée, fonctionnement hors connexion dans les zones déjà chargées, mise à jour proposée dans l'appli, dernier parcours retrouvé à la réouverture.
 
 ## Données (gratuites / ouvertes)
 
 | Besoin | Source |
 |---|---|
-| Réseau routes et chemins | OpenStreetMap via les tuiles vectorielles OpenFreeMap (zoom 14, couche *transportation*), topologie recalculée (`js/ofmnet.js`) ; secours : API Overpass par tuiles |
+| Réseau routes et chemins | OpenStreetMap via les tuiles vectorielles OpenFreeMap (zoom 14, couche *transportation*), topologie recalculée (`js/ofmnet.js`) |
 | Altitude en France | IGN RGE ALTI (modèle du **sol nu**, licence ouverte), via le WMS de la Géoplateforme |
 | Altitude ailleurs / secours | Tuiles Terrarium (Mapzen / AWS Open Data : SRTM, etc.) |
-| Géocodage | Nominatim (OpenStreetMap) |
+| Adresses | Géoplateforme (Base adresse nationale, IGN) en France ; Nominatim (OpenStreetMap) ailleurs |
 | Fond de carte | Tuiles vectorielles OpenFreeMap (OpenMapTiles / OpenStreetMap), affichées par MapLibre GL JS (copié dans `vendor/`) avec un style maison |
 
 ## Comment le D+ est calculé (et pourquoi c'est fiable)
@@ -44,32 +40,41 @@ Les modèles d'altitude gratuits ont du « bruit » de quelques mètres. En vill
 - Graphe piéton construit depuis OSM, avec l'altitude échantillonnée tous les 15 m.
 - **Montées candidates** : programmation dynamique sur les arêtes montantes (coût linéaire). Pour chaque nœud et chaque tranche de longueur, elle garde la montée la plus haute qui y aboutit.
 - **Boucle** : recherche heuristique en environ 3 s dans un Web Worker. Les solutions sont des suites de points de passage et de montées, reliées par un A\* attiré par les pentes et pénalisant les tronçons déjà empruntés. On combine générations aléatoires, réparation de la distance, mutations et « niches » pour garder des variantes différentes.
+- **Plage respectée** : les parcours dans la marge demandée passent toujours avant les autres.
 - **Côte ×N** : score = N × gain de la côte, avec pénalités si l'accès est trop long ou la distance hors plage.
-- **Pas d'allers-retours en impasse** (parcours varié) : chaque demi-tour coûte (30 points + 0,05 par mètre parcouru deux fois de suite) et les points de passage ne sont jamais placés au bout d'une impasse.
+- **Pas d'allers-retours en impasse** (parcours varié) : chaque retour sur ses pas coûte (15 points + 0,15 par mètre), y compris par une voie parallèle (trottoir et chaussée, escalier et rue), et les points de passage ne sont jamais placés au bout d'une impasse.
 - **Nombre de montées limité** (option) : au-delà des N plus grandes montées (≥ 10 m), une montée ne rapporte plus rien et coûte.
 - **Objectif dénivelé** (ajout, le mode distance est inchangé) : le score vise la valeur de D+ demandée (forte pénalité sous la marge, plus légère au-dessus), puis départage par la longueur : plus court = mieux. Les réparations de la recherche visent le D+ au lieu de la distance ; en répétitions « Auto », N est le nombre de montées juste suffisant.
 
-## Lancer en local
+## Organisation du code
 
-Site 100 % statique :
+Aucune compilation : modules JavaScript natifs, bibliothèques copiées dans `vendor/`.
+
+| Fichier | Rôle |
+|---|---|
+| `js/app.js` | Chef d'orchestre : départ, préchargement, génération, résultat |
+| `js/sheet.js`, `js/controls.js`, `js/place.js`, `js/results.js`, `js/profile.js` | Interface : feuille, réglages, adresse, résultats, profil |
+| `js/map.js`, `js/scene.js` | Fond de carte ; tout ce qui s'anime dessus (deux calques WebGL) |
+| `js/terrain.js` ↔ `js/worker.js` | Dialogue avec le Web Worker, qui charge le terrain et cherche les parcours |
+| `js/ofmnet.js`, `js/elevation.js`, `js/graph.js`, `js/router.js` | Réseau, altitudes, graphe, recherche |
+| `sw.js`, `js/pwa.js` | Hors connexion, mises à jour, installation |
+| `js/diag.js` | Journal de diagnostic : ajouter `#diag` à l'adresse |
+
+## Lancer en local, publier
 
 ```
 python3 -m http.server 8080
+node tools/release.mjs      # avant chaque publication
 ```
 
-puis ouvrir http://localhost:8080.
+`tools/release.mjs` inscrit une nouvelle version dans `sw.js`. **Sans lui, les appareils qui ont déjà ouvert l'appli gardent l'ancienne version.** `--check` vérifie qu'il n'a pas été oublié. `tools/icons.cjs` régénère icônes et écrans de lancement (seulement si le dessin change).
 
 ## Tests
 
 ```
-cd tests && npm install
-node synthetic.mjs              # moteur sur relief synthétique
-node paris.mjs                  # moteur sur le vrai relief de Paris (réseau simulé)
-node ign.mjs                    # décodage / validation de la grille IGN
-node goal.mjs                   # objectif dénivelé (relief synthétique)
-node goal-paris.mjs             # objectif dénivelé (relief de Paris)
-node climbs-limit.mjs           # limite du nombre de montées
-node uturns.mjs                 # pas de demi-tour en impasse
-node ofmnet.mjs [lat,lon] [m]   # réseau depuis les tuiles OpenFreeMap (vraies données)
-node e2e.cjs <dossier>          # interface complète dans Chromium (Overpass simulé)
+node tests/synthetic.mjs                 # moteur sur un relief synthétique
+node tests/goal.mjs                      # objectif dénivelé, relief synthétique
+node tests/places.mjs dulong             # réglages respectés sur un vrai terrain (dulong, montmartre, montmorency, lyon)
+node tests/bench.mjs                     # qualité et vitesse de la recherche
+NODE_PATH=$(npm root -g) node tests/app.cjs phone <dossier>   # l'appli dans Chromium : phone, desktop, dulong, pwa, update
 ```

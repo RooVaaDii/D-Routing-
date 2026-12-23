@@ -3,183 +3,243 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#FFFFFF">
   <title>D+ Routing</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <meta name="description" content="Des parcours de course à pied qui cherchent le dénivelé, autour de n'importe quel départ.">
+  <meta name="theme-color" content="#F6F6F4">
+
+  <!-- Installation (PWA) -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="assets/icons/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/icons/icon-192.png" sizes="192x192" type="image/png">
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="D+ Routing">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <!-- splash:début (généré par tools/icons.cjs) -->
+  <link rel="apple-touch-startup-image" href="assets/splash/375x667@2.png" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="assets/splash/375x812@3.png" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="assets/splash/390x844@3.png" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="assets/splash/393x852@3.png" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="assets/splash/402x874@3.png" media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="assets/splash/414x896@2.png" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="assets/splash/414x896@3.png" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="assets/splash/420x912@3.png" media="(device-width: 420px) and (device-height: 912px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="assets/splash/428x926@3.png" media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="assets/splash/430x932@3.png" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="assets/splash/440x956@3.png" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="assets/splash/820x1180@2.png" media="(device-width: 820px) and (device-height: 1180px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="assets/splash/834x1194@2.png" media="(device-width: 834px) and (device-height: 1194px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="assets/splash/1024x1366@2.png" media="(device-width: 1024px) and (device-height: 1366px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+  <!-- splash:fin -->
+
+  <link rel="preload" href="assets/archivo.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap">
-  <link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css">
-  <link rel="stylesheet" href="style.css">
+
+  <!-- Écran de lancement : affiché avant tout le reste, sans attendre styles ni scripts -->
+  <style>
+    html { background: #F6F6F4; }
+    body { margin: 0; }
+    #launch { position: fixed; inset: 0; z-index: 3000; display: grid; place-items: center; background: #F6F6F4;
+      transition: opacity .45s ease .1s, visibility 0s .55s; }
+    #launch svg { width: 132px; height: 132px; overflow: visible; }
+    #launch path { fill: none; stroke: #111214; stroke-width: 18; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1;
+      transform-origin: 256px 256px; animation: launch-draw 1s cubic-bezier(.5,0,.2,1) forwards; transition: transform .55s cubic-bezier(.4,0,.2,1), opacity .4s; }
+    #launch path:nth-child(2) { animation-delay: .1s; }
+    #launch path:nth-child(3) { animation-delay: .2s; }
+    #launch .plus { stroke: #FF4D17; stroke-width: 24; stroke-linejoin: miter; animation: launch-plus .45s .6s cubic-bezier(.2,1.4,.4,1) both; stroke-dasharray: none; }
+    #launch.done { opacity: 0; visibility: hidden; pointer-events: none; }
+    #launch.done path:nth-child(1) { transform: scale(3.4); }
+    #launch.done path:nth-child(2) { transform: scale(2.7); }
+    #launch.done path:nth-child(3) { transform: scale(2.1); }
+    @keyframes launch-draw { to { stroke-dashoffset: 0; } }
+    @keyframes launch-plus { from { transform: scale(0); } to { transform: scale(1); } }
+    #launch p { position: absolute; left: 24px; right: 24px; bottom: max(40px, env(safe-area-inset-bottom)); margin: 0; text-align: center;
+      font: 500 14px/1.45 system-ui, sans-serif; color: #63656C; }
+    #launch a { color: #111214; }
+    @media (prefers-reduced-motion: reduce) { #launch *, #launch { animation: none !important; transition: none !important; } #launch path { stroke-dashoffset: 0; } }
+  </style>
 </head>
 <body>
-  <div id="map" aria-label="Carte"></div>
-  <button id="geoBtn" class="geo-btn" type="button" aria-label="Me géolocaliser et partir d'ici">
-    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M3 11.5 21 3l-8.5 18-2-7.5z" fill="currentColor"/></svg>
+  <div id="launch" role="status" aria-label="Ouverture de D+ Routing">
+    <svg viewBox="0 0 512 512" aria-hidden="true">
+      <path pathLength="1" d="M156 106H262A150 150 0 0 1 262 406H156Q112 406 112 362V150Q112 106 156 106Z"/>
+      <path pathLength="1" d="M171.2 144H262A112 112 0 0 1 262 368H171.2Q150 368 150 346.8V165.2Q150 144 171.2 144Z"/>
+      <path pathLength="1" d="M192 182H262A74 74 0 0 1 262 330H192Q188 330 188 326V186Q188 182 192 182Z"/>
+      <path class="plus" d="M220 256H300M260 216V296"/>
+    </svg>
+    <noscript><p>D+ Routing a besoin de JavaScript pour calculer les parcours.</p></noscript>
+    <p id="launchHelp" hidden></p>
+  </div>
+  <script>
+    // Filet de sécurité : si l'appli n'a pas démarré après 12 s, on le dit et on propose de recharger.
+    setTimeout(function () {
+      var l = document.getElementById('launch'), p = document.getElementById('launchHelp');
+      if (l.classList.contains('done')) return;
+      p.innerHTML = 'L’ouverture prend plus de temps que prévu. <a href="./">Recharger</a>';
+      p.hidden = false;
+    }, 12000);
+  </script>
+
+  <link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css">
+  <link rel="stylesheet" href="style.css">
+
+  <main id="map" aria-label="Carte"></main>
+
+  <button id="geoBtn" class="geo-btn" type="button" aria-label="Partir de ma position">
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3.6 11.4 20.4 3.6l-7.8 16.8-1.9-7.1z" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
   </button>
 
-  <aside id="sheet" data-state="setup">
-    <button id="handle" class="handle" aria-label="Agrandir ou réduire le panneau"><span></span></button>
-
-    <header class="brand">
+  <aside id="sheet" data-state="setup" aria-label="Parcours">
+    <div id="grab" class="grab"><button id="handle" class="handle" type="button" aria-label="Agrandir ou réduire le panneau"><span></span></button>
       <span class="wordmark">D<b>+</b> Routing</span>
-    </header>
+    </div>
 
-    <!-- 1. Réglages -------------------------------------------------------->
-    <section class="view" id="view-setup">
-      <form id="addressForm" class="address" autocomplete="off">
-        <input id="address" type="search" placeholder="Adresse de départ" aria-label="Adresse de départ">
-        <button type="button" id="locate" class="icon" aria-label="Utiliser ma position">
-          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/></svg>
-        </button>
-      </form>
-      <ul id="suggestions" class="suggestions" hidden></ul>
-      <p class="note" id="preload" aria-live="polite"></p>
+    <div class="views">
+      <!-- 1. Réglages ------------------------------------------------------>
+      <section class="view" id="view-setup"><div class="inner">
+        <form id="addressForm" class="address" autocomplete="off" role="search">
+          <input id="address" type="text" inputmode="search" enterkeyhint="search" placeholder="Adresse, lieu ou ville de départ" aria-label="Départ"
+            role="combobox" aria-expanded="false" aria-controls="suggestions" aria-autocomplete="list" autocapitalize="off" spellcheck="false">
+          <button type="button" id="clear" class="clear" aria-label="Effacer" hidden><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="m3 3 10 10M13 3 3 13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+        </form>
+        <ul id="suggestions" class="suggestions" role="listbox" aria-label="Lieux proposés" hidden></ul>
+        <button type="button" id="lastRoute" class="last" hidden><span>Dernier parcours</span><b></b><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
 
-      <div class="block">
-        <div class="seg seg-goal" role="radiogroup" aria-label="Objectif">
-          <label><input type="radio" name="goal" value="dist" checked><span>Distance</span></label>
-          <label><input type="radio" name="goal" value="up"><span>Dénivelé</span></label>
+        <div class="goal-row">
+          <p class="big"><output id="goalOut" class="num" for="dist up">12</output> <span id="goalUnit">km</span></p>
+          <div class="seg" role="radiogroup" aria-label="Objectif">
+            <label><input type="radio" name="goal" value="dist" checked><span>Distance</span></label>
+            <label><input type="radio" name="goal" value="up"><span>Dénivelé</span></label>
+          </div>
+        </div>
+        <input id="dist" type="range" min="2" max="42" step="0.5" value="12" aria-label="Distance en kilomètres">
+        <input id="up" type="range" min="50" max="1500" step="10" value="300" aria-label="Dénivelé positif visé en mètres" hidden>
+
+        <div class="tol-row">
+          <p><span id="tolLabel">Marge sur la distance</span><small id="rangeOut">entre 11,4 et 12,6 km</small></p>
+          <div class="seg" role="radiogroup" aria-labelledby="tolLabel">
+            <label><input type="radio" name="tol" value="0.05" checked><span>±5 %</span></label>
+            <label><input type="radio" name="tol" value="0.1"><span>±10 %</span></label>
+            <label><input type="radio" name="tol" value="0.2"><span>±20 %</span></label>
+          </div>
         </div>
 
-        <div id="goalDist" class="goal">
-          <div class="distance"><output id="distOut" class="num">12</output><span class="unit">km</span></div>
-          <input id="dist" type="range" min="2" max="42" step="0.5" value="12" aria-label="Distance en kilomètres">
-        </div>
-        <div id="goalUp" class="goal" hidden>
-          <div class="distance"><output id="upOut" class="num">+300</output><span class="unit">m de D+</span></div>
-          <input id="up" type="range" min="50" max="1500" step="10" value="300" aria-label="Dénivelé positif visé en mètres">
-          <p class="note">Le parcours le plus court qui atteint ce dénivelé.</p>
+        <div class="mode">
+          <div class="seg seg-lg" role="radiogroup" aria-label="Type de sortie">
+            <label><input type="radio" name="mode" value="loop" checked><span>Parcours varié</span></label>
+            <label><input type="radio" name="mode" value="repeat"><span>Répétitions de côte</span></label>
+          </div>
+          <p class="note" id="modeHelp"></p>
+          <div id="repsRow" class="opt opt-line" hidden>
+            <p>Montées par côte<small id="repsHelp"></small></p>
+            <div class="stepper">
+              <button type="button" id="repsMinus" aria-label="Moins de montées">−</button>
+              <output id="repsOut" aria-live="polite">Auto</output>
+              <button type="button" id="repsPlus" aria-label="Plus de montées">+</button>
+            </div>
+          </div>
         </div>
 
-        <div class="row-between line">
-          <span id="tolLabel">Marge sur la distance</span>
-          <span id="rangeOut" class="aside">entre 11,4 et 12,6 km</span>
-        </div>
-        <div class="seg" role="radiogroup" aria-labelledby="tolLabel">
-          <label><input type="radio" name="tol" value="0.05" checked><span>±5 %</span></label>
-          <label><input type="radio" name="tol" value="0.1"><span>±10 %</span></label>
-          <label><input type="radio" name="tol" value="0.2"><span>±20 %</span></label>
-        </div>
-      </div>
-
-      <div class="block">
-        <span class="label">Type de sortie</span>
-        <div class="seg seg-lg" role="radiogroup" aria-label="Type de sortie">
-          <label><input type="radio" name="mode" value="loop" checked><span>Parcours varié</span></label>
-          <label><input type="radio" name="mode" value="repeat"><span>Répétitions de côte</span></label>
-        </div>
-        <p class="note" id="modeHelp"></p>
-
-        <div id="loopOpts" class="opts">
-          <div class="opt">
-            <div class="row-between line">
-              <span>Remonter une même côte</span>
-              <div class="seg seg-sm" role="radiogroup" aria-label="Nombre maximal de montées d'une même côte">
-                <label><input type="radio" name="cap" value="1"><span>1 fois</span></label>
-                <label><input type="radio" name="cap" value="2" checked><span>2</span></label>
-                <label><input type="radio" name="cap" value="3"><span>3</span></label>
-                <label><input type="radio" name="cap" value="0"><span>sans limite</span></label>
+        <details class="options" id="options">
+          <summary><span>Options</span><small id="optSummary"></small><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="options-body">
+            <div class="loop-only">
+              <div class="opt">
+                <p>Remonter une même côte<small>Au plus, dans la même sortie.</small></p>
+                <div class="seg" role="radiogroup" aria-label="Nombre maximal de montées d'une même côte">
+                  <label><input type="radio" name="cap" value="1"><span>1 fois</span></label>
+                  <label><input type="radio" name="cap" value="2" checked><span>2</span></label>
+                  <label><input type="radio" name="cap" value="3"><span>3</span></label>
+                  <label><input type="radio" name="cap" value="0"><span>sans limite</span></label>
+                </div>
+              </div>
+              <div class="opt">
+                <p>Nombre de montées<small>Au plus : quelques grandes montées plutôt que beaucoup de petites.</small></p>
+                <div class="seg" role="radiogroup" aria-label="Nombre maximal de montées dans la sortie">
+                  <label><input type="radio" name="maxc" value="2"><span>2</span></label>
+                  <label><input type="radio" name="maxc" value="3"><span>3</span></label>
+                  <label><input type="radio" name="maxc" value="5"><span>5</span></label>
+                  <label><input type="radio" name="maxc" value="0" checked><span>sans limite</span></label>
+                </div>
+              </div>
+              <label class="opt opt-line"><p>Ne pas repasser par le même tronçon<small>Évite d’emprunter deux fois le même bout de rue ou de chemin.</small></p><input id="optReuse" type="checkbox" role="switch" checked><i></i></label>
+              <label class="opt opt-line"><p>Ne pas revenir sur une rue déjà prise<small>Évite de retrouver une rue déjà parcourue, même sur une autre portion.</small></p><input id="optStreet" type="checkbox" role="switch" checked><i></i></label>
+            </div>
+            <div class="opt">
+              <p>Surface</p>
+              <div class="seg" role="radiogroup" aria-label="Surface">
+                <label><input type="radio" name="surface" value="mixed" checked><span>Mixte</span></label>
+                <label><input type="radio" name="surface" value="road"><span>Route</span></label>
+                <label><input type="radio" name="surface" value="trail"><span>Chemin</span></label>
               </div>
             </div>
-            <p class="note">Au plus, dans la même sortie.</p>
+            <label class="opt opt-line"><p>Éviter les escaliers</p><input id="stairs" type="checkbox" role="switch"><i></i></label>
           </div>
-          <div class="opt">
-            <div class="row-between line">
-              <span>Nombre de montées</span>
-              <div class="seg seg-sm" role="radiogroup" aria-label="Nombre maximal de montées dans la sortie">
-                <label><input type="radio" name="maxc" value="2"><span>2</span></label>
-                <label><input type="radio" name="maxc" value="3"><span>3</span></label>
-                <label><input type="radio" name="maxc" value="5"><span>5</span></label>
-                <label><input type="radio" name="maxc" value="0" checked><span>sans limite</span></label>
-              </div>
-            </div>
-            <p class="note">Au plus : quelques grandes montées plutôt que beaucoup de petites.</p>
-          </div>
-          <div class="opt">
-            <label class="switch"><span>Ne pas repasser par le même tronçon</span><input id="optReuse" type="checkbox" checked><i></i></label>
-            <p class="note">Évite d’emprunter deux fois le même bout de rue ou de chemin.</p>
-          </div>
-          <div class="opt">
-            <label class="switch"><span>Ne pas revenir sur une rue déjà prise</span><input id="optStreet" type="checkbox" checked><i></i></label>
-            <p class="note">Évite de retrouver une rue déjà parcourue, même sur une autre portion.</p>
-          </div>
+        </details>
+      </div></section>
+
+      <!-- 2. Recherche ------------------------------------------------------>
+      <section class="view" id="view-search" hidden><div class="inner">
+        <h2 id="searchTitle">Chargement du terrain</h2>
+        <div class="live">
+          <p><b class="num accent" id="liveBest">+0</b><small>m de D+, meilleur trouvé</small></p>
+          <p><b class="num" id="liveEvals">0</b><small>parcours testés</small></p>
         </div>
+        <ol class="steps" id="steps">
+          <li data-step="net"><i></i><span>Rues et chemins</span><em></em></li>
+          <li data-step="dem"><i></i><span>Relief</span><em></em></li>
+          <li data-step="graph"><i></i><span>Assemblage du réseau</span><em></em></li>
+          <li data-step="search"><i></i><span>Recherche</span><em></em></li>
+        </ol>
+      </div></section>
 
-        <div id="repsRow" class="opts" hidden>
-          <div class="opt">
-            <div class="row-between line">
-              <span>Montées par côte</span>
-              <div class="stepper">
-                <button type="button" id="repsMinus" aria-label="Moins">−</button>
-                <output id="repsOut">Auto</output>
-                <button type="button" id="repsPlus" aria-label="Plus">+</button>
-              </div>
-            </div>
-            <p class="note" id="repsHelp"></p>
-          </div>
+      <!-- 3. Résultat ------------------------------------------------------->
+      <section class="view" id="view-result" hidden><div class="inner">
+        <div class="variants" id="variants" role="tablist" aria-label="Variantes"></div>
+        <div class="hero">
+          <p><b class="num accent" id="rUp">+0</b> <span>m de D+</span></p>
+          <p><b class="num" id="rDist">0,0</b> <span>km</span></p>
         </div>
-      </div>
+        <canvas id="profile" role="img" aria-label="Profil altimétrique"></canvas>
+        <p class="goal-note" id="rGoal" hidden></p>
+        <ul class="climbs" id="rClimb" hidden></ul>
+        <dl class="facts" id="rFacts"></dl>
+        <button id="again" class="text-btn" type="button"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.7-4M12 1.5V4.3H9.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>Chercher d’autres variantes</button>
+        <div id="install" class="install" hidden><p></p><div><button type="button" id="installGo" class="btn">Installer</button><button type="button" id="installNo" class="btn">Non merci</button></div></div>
+        <p class="source" id="source"></p>
+      </div></section>
+    </div>
 
-      <div class="block">
-        <span class="label">Surface</span>
-        <div class="seg" role="radiogroup" aria-label="Surface">
-          <label><input type="radio" name="surface" value="mixed" checked><span>Mixte</span></label>
-          <label><input type="radio" name="surface" value="road"><span>Route</span></label>
-          <label><input type="radio" name="surface" value="trail"><span>Chemin</span></label>
-        </div>
-        <label class="switch"><span>Éviter les escaliers</span><input id="stairs" type="checkbox"><i></i></label>
-      </div>
-
-      <button id="go" class="cta" type="button">Générer le parcours</button>
-      <p id="hint" class="hint" aria-live="polite"></p>
-    </section>
-
-    <!-- 2. Recherche -------------------------------------------------------->
-    <section class="view" id="view-search" hidden>
-      <div class="row-between">
-        <span class="label" id="searchTitle">Chargement du terrain</span>
-        <span class="aside" id="searchPct"></span>
-      </div>
-      <ol class="steps" id="steps">
-        <li data-step="osm"><i></i><span>Réseau OpenStreetMap</span><em></em></li>
-        <li data-step="dem"><i></i><span>Altitudes</span><em></em></li>
-        <li data-step="graph"><i></i><span>Graphe</span><em></em></li>
-        <li data-step="search"><i></i><span>Recherche</span><em></em></li>
-      </ol>
-      <div class="live">
-        <div><span class="label">Parcours testés</span><b class="num" id="liveEvals">0</b></div>
-        <div><span class="label">Meilleur D+</span><b class="num accent" id="liveBest">—</b></div>
-      </div>
-      <div class="bar"><span id="bar"></span></div>
-      <div class="row-between wait-row">
-        <p class="wait" id="waitNote" aria-live="polite" hidden></p>
-        <button id="cancel" class="link-btn" type="button">Annuler</button>
-      </div>
-    </section>
-
-    <!-- 3. Résultat --------------------------------------------------------->
-    <section class="view" id="view-result" hidden>
-      <div class="variants" id="variants" role="tablist"></div>
-      <div class="hero">
-        <div class="hero-up"><b class="num accent" id="rUp">+0</b><span class="unit">m de D+</span></div>
-        <div class="hero-dist"><b class="num" id="rDist">0,0</b><span class="unit">km</span></div>
-      </div>
-      <canvas id="profile" aria-label="Profil altimétrique"></canvas>
-      <p class="goal-note" id="rGoal" hidden></p>
-      <ul class="climbs" id="rClimb" hidden></ul>
-      <dl class="facts" id="rFacts"></dl>
-      <div class="actions">
-        <button id="gpx" class="cta" type="button">Exporter en GPX</button>
-        <div class="row2">
-          <button id="edit" class="ghost-btn" type="button">Modifier</button>
-          <button id="again" class="ghost-btn" type="button">Autres variantes</button>
-        </div>
-      </div>
-      <p class="source" id="source"></p>
-    </section>
+    <footer class="foot">
+      <p id="status" class="status" role="status"></p>
+      <div class="foot-row" data-for="setup"><button id="go" class="cta" type="button">Générer le parcours</button></div>
+      <div class="foot-row" data-for="search"><button id="cancel" class="btn" type="button">Annuler</button></div>
+      <div class="foot-row" data-for="result"><button id="edit" class="btn" type="button">Modifier</button><button id="gpx" class="cta" type="button">Exporter en GPX</button></div>
+      <span id="bar" class="bar" aria-hidden="true"></span>
+    </footer>
   </aside>
 
+  <div id="toast" class="toast" role="status" hidden><span></span><button type="button"></button></div>
+
+  <!-- modules:début (généré par tools/release.mjs) -->
+  <link rel="modulepreload" href="js/app.js">
+  <link rel="modulepreload" href="js/diag.js">
+  <link rel="modulepreload" href="js/util.js">
+  <link rel="modulepreload" href="js/map.js">
+  <link rel="modulepreload" href="vendor/maplibre/maplibre-gl.mjs">
+  <link rel="modulepreload" href="js/scene.js">
+  <link rel="modulepreload" href="js/geo.js">
+  <link rel="modulepreload" href="js/sheet.js">
+  <link rel="modulepreload" href="js/controls.js">
+  <link rel="modulepreload" href="js/place.js">
+  <link rel="modulepreload" href="js/terrain.js">
+  <link rel="modulepreload" href="js/results.js">
+  <link rel="modulepreload" href="js/profile.js">
+  <link rel="modulepreload" href="js/gpx.js">
+  <link rel="modulepreload" href="js/pwa.js">
+  <link rel="modulepreload" href="vendor/maplibre/maplibre-gl-shared.mjs">
+  <!-- modules:fin -->
   <script type="module" src="js/app.js"></script>
 </body>
 </html>

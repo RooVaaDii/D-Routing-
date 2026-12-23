@@ -65,7 +65,7 @@ async function refreshSw() {
   if (!s) { sw = 'service worker : ne répond pas'; return render(); }
   const f = (o) => `${o.cache} cache / ${o.net} réseau${o.err ? ` / ${o.err} erreurs` : ''}`;
   const size = (k) => Object.entries(s.sizes).find(([n]) => n.includes(k))?.[1] ?? 0;
-  sw = [`tuiles : ${f(s.stats.tiles)} (${size('tiles')} en cache)`, `polices : ${f(s.stats.fonts)}`, `appli : ${f(s.stats.app)}`].join('\n');
+  sw = [`tuiles : ${f(s.stats.tiles)} (${size('tiles')} en cache)`, `altitudes : ${f(s.stats.dem)} (${size('dem')} en cache)`, `appli : version ${s.version}, ${f(s.stats.app)}`].join('\n');
   render();
 }
 

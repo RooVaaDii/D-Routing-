@@ -28,6 +28,24 @@ export function bboxAround(lat, lon, r) {
   return { s: lat - dLat, w: lon - dLon, n: lat + dLat, e: lon + dLon };
 }
 
+// --- Repère local de la carte ----------------------------------------------------------
+// Coordonnées en mètres autour d'un centre, dans le plan Web Mercator (x vers l'est, y vers le
+// sud) : linéaires par rapport à la carte et aux tuiles, donc directement utilisables sur le GPU.
+
+export const WORLD_M = 2 * Math.PI * 6378137; // largeur du monde en Web Mercator (m à l'équateur)
+
+export function localFrame([lat0, lon0]) {
+  const scale = Math.cos(lat0 * RAD);
+  const mx = (lon) => (lon + 180) / 360;
+  const my = (lat) => { const s = Math.sin(lat * RAD); return 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI); };
+  const x0 = mx(lon0), y0 = my(lat0), k = WORLD_M * scale;
+  return {
+    lat0, lon0, scale, x0, y0, k,
+    x: (lon) => (mx(lon) - x0) * k,
+    y: (lat) => (my(lat) - y0) * k,
+  };
+}
+
 // --- Tuiles Web Mercator -------------------------------------------------
 
 export function lonToTileX(lon, z) {

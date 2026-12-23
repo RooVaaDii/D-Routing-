@@ -1,0 +1,133 @@
+// L'appli réelle dans un navigateur, avec les vrais services. Un scénario par processus :
+//   python3 -m http.server 8080 --bind 127.0.0.1 &
+//   NODE_PATH=$(npm root -g) node tests/app.cjs <phone|desktop|dulong|pwa|update> [dossier de captures]
+const { chromium } = require('playwright');
+const fs = require('fs'), os = require('os'), path = require('path');
+const [, , name, OUT = os.tmpdir()] = process.argv, URL0 = process.env.APP_URL || 'http://127.0.0.1:8080/';
+let bad = 0;
+const ok = (c, msg) => { console.log(`${c ? '  ok    ' : '  ÉCHEC '} ${msg}`); if (!c) bad++; };
+
+const phone = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
+const desktop = { viewport: { width: 1280, height: 800 } };
+
+async function open(b, opts, { start, sw } = {}) {
+  const ctx = await b.newContext({ locale: 'fr-FR', serviceWorkers: sw ? 'allow' : 'block', acceptDownloads: true, ...opts });
+  const p = await ctx.newPage();
+  p.on('pageerror', (e) => ok(false, `erreur de page : ${e.message}`));
+  await p.addInitScript((s) => { if (s && !localStorage.getItem('dplus-start-v1')) localStorage.setItem('dplus-start-v1', JSON.stringify(s)); }, start);
+  await p.goto(URL0);
+  await ready(p);
+  return { ctx, p, shot: (n) => p.screenshot({ path: path.join(OUT, `${name}-${n}.png`) }) };
+}
+const ready = (p) => p.waitForFunction(() => document.querySelector('#launch').classList.contains('done'), null, { timeout: 15000 }).then(() => p.waitForTimeout(600));
+const state = (p) => p.evaluate(() => document.querySelector('#sheet').dataset.state);
+const text = (p, s) => p.textContent(s).then((t) => t.replace(/\s+/g, ' ').trim());
+const num = (t) => +t.replace(/[^\d,]/g, '').replace(',', '.');
+async function generate(p, btn = '#go') {
+  await p.click(btn);
+  await p.waitForFunction(() => document.querySelector('#sheet').dataset.state === 'search');
+  await p.waitForFunction(() => document.querySelector('#sheet').dataset.state !== 'search', null, { timeout: 60000 });
+  await p.waitForTimeout(2300); // tracé du parcours
+  if (await state(p) !== 'result') ok(false, `pas de résultat : ${await text(p, '#status')}`);
+  return { up: num(await text(p, '#rUp')), km: num(await text(p, '#rDist')) };
+}
+const pick = (p, n, v) => p.click(`label:has(input[name=${n}][value="${v}"])`, { timeout: 5000 });
+const slide = (p, id, v) => p.$eval(id, (el, x) => { el.value = x; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }, String(v));
+
+const scenarios = {
+  async phone(b) {
+    const { p, shot } = await open(b, phone);
+    await shot('01-accueil');
+    ok(/Touche la carte/.test(await text(p, '#status')), 'première visite : la marche à suivre est affichée');
+    const go = await p.locator('#go').boundingBox(); ok(go.y + go.height <= 844, 'bouton Générer visible sans défiler');
+    await p.touchscreen.tap(200, 60); await p.waitForTimeout(300); // rien d'autre qu'un départ posé
+    await p.tap('#address'); await p.fill('#address', ''); await p.type('#address', '19 rue dulong par', { delay: 25 });
+    await p.waitForSelector('#suggestions li', { timeout: 8000 }); await p.waitForTimeout(400); await shot('02-suggestions');
+    await p.tap('#suggestions li'); await p.waitForTimeout(1400); await shot('03-chargement');
+    ok(/Dulong/.test(await p.inputValue('#address')), `adresse choisie : ${await p.inputValue('#address')}`);
+    await p.tap('#options summary'); await p.waitForTimeout(500); await shot('04-options');
+    await p.tap('#options summary');
+    const r = await generate(p); await shot('05-resultat');
+    ok(r.km >= 11.4 && r.km <= 12.6 && r.up > 100, `parcours ${r.km} km, +${r.up} m`);
+    const n = await p.locator('#variants button').count(); ok(n === 3, `${n} variantes`);
+    await p.tap('#variants button:nth-child(2)'); await p.waitForTimeout(2300); await shot('06-variante');
+    // Feuille : tirée vers le bas puis relâchée, elle se range et la carte se recadre.
+    const g = await p.locator('#grab').boundingBox(), top = async () => (await p.locator('#sheet').boundingBox()).y, y0 = await top();
+    await p.mouse.move(195, g.y + 8); await p.mouse.down(); await p.mouse.move(195, g.y + 200, { steps: 8 }); await p.mouse.up(); await p.waitForTimeout(900);
+    ok(await top() > y0 + 80, 'feuille réduite au doigt'); await shot('09-reduite');
+    await p.tap('#handle'); await p.waitForTimeout(700); ok(Math.abs(await top() - y0) < 3, 'feuille rouverte d’un toucher');
+    const c = await p.locator('#profile').boundingBox();
+    await p.mouse.move(c.x + c.width * 0.3, c.y + 40); await p.mouse.down(); await p.mouse.move(c.x + c.width * 0.6, c.y + 40, { steps: 5 }); await shot('07-profil');
+    ok(await p.locator('.pin-cursor').count() === 1, 'le profil montre la position sur la carte'); await p.mouse.up();
+    const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 8000 }), p.tap('#gpx')]);
+    const gpx = fs.readFileSync(await dl.path(), 'utf8'); ok((gpx.match(/<trkpt/g) || []).length > 100 && /<ele>/.test(gpx), `GPX : ${dl.suggestedFilename()}`);
+    await p.tap('#edit'); await p.waitForTimeout(700); ok(await state(p) === 'setup', 'retour aux réglages');
+    await p.reload(); await ready(p);
+    ok(await p.isVisible('#lastRoute'), 'dernier parcours proposé à la réouverture');
+    await p.tap('#lastRoute'); await p.waitForTimeout(2600); await shot('08-dernier'); ok(await state(p) === 'result', 'dernier parcours rouvert');
+  },
+  async desktop(b) {
+    const { p, shot } = await open(b, { ...desktop, geolocation: { latitude: 48.8867, longitude: 2.3431 }, permissions: ['geolocation'] });
+    await p.click('#geoBtn'); await p.waitForTimeout(2500); await shot('01-position');
+    ok((await p.inputValue('#address')).length > 5, `adresse trouvée : ${await p.inputValue('#address')}`);
+    await p.click('#go'); await p.waitForTimeout(900); await p.click('#cancel'); await p.waitForTimeout(600);
+    ok(await state(p) === 'setup', 'annulation');
+    await pick(p, 'goal', 'up'); await slide(p, '#up', 250); await pick(p, 'tol', '0.1'); await shot('02-denivele');
+    let r = await generate(p); await shot('03-resultat'); ok(r.up >= 224 && r.up <= 276, `objectif +250 m : +${r.up} m, ${r.km} km`);
+    await p.click('#edit'); await pick(p, 'goal', 'dist'); await slide(p, '#dist', 8); await pick(p, 'mode', 'repeat'); await p.waitForTimeout(400); await shot('04-cotes');
+    r = await generate(p); await shot('05-repetitions'); ok(r.km >= 7 && r.km <= 9 && r.up > 150, `répétitions : ${r.km} km, +${r.up} m`);
+    await p.click('#edit'); await p.click('#repsPlus'); await p.click('#repsPlus');
+    r = await generate(p); await shot('06-circuit'); ok(r.up > 100 && await p.isVisible('#rClimb'), `circuit : ${r.km} km, +${r.up} m`);
+    r = await generate(p, '#again'); ok(r.up > 100, 'chercher d’autres variantes');
+  },
+  /** Cas signalé : 19 rue Dulong, 20 km ±10 %, une même côte 1 fois ; animations réduites. */
+  async dulong(b) {
+    const { p, shot } = await open(b, { ...phone, reducedMotion: 'reduce' }, { start: { lat: 48.88487, lng: 2.31655, label: '19 Rue Dulong, Paris' } });
+    await slide(p, '#dist', 20); await pick(p, 'tol', '0.1');
+    await p.click('#options summary'); await pick(p, 'cap', '1'); await shot('01-reglages');
+    const t = Date.now(), r = await generate(p); await shot('02-resultat');
+    ok(r.km >= 18 && r.km <= 22 && r.up > 200, `${r.km} km, +${r.up} m en ${((Date.now() - t) / 1000).toFixed(1)} s`);
+  },
+  /** Une version plus récente est publiée : elle se propose, puis remplace l'ancienne. */
+  async update(b) {
+    const root = path.resolve(__dirname, '..'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dplus-'));
+    for (const f of ['index.html', 'style.css', 'sw.js', 'manifest.webmanifest', 'js', 'vendor', 'assets']) fs.cpSync(path.join(root, f), path.join(dir, f), { recursive: true });
+    const types = { html: 'text/html', js: 'text/javascript', mjs: 'text/javascript', css: 'text/css', webmanifest: 'application/json', svg: 'image/svg+xml' };
+    const srv = require('http').createServer((q, r) => {
+      const f = path.join(dir, q.url.split('?')[0].replace(/\/$/, '/index.html'));
+      if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); }
+      r.writeHead(200, { 'Content-Type': types[f.split('.').pop()] || 'application/octet-stream' }); r.end(fs.readFileSync(f));
+    }).listen(8099, '127.0.0.1');
+    const ctx = await b.newContext(phone), p = await ctx.newPage(), url = 'http://127.0.0.1:8099/';
+    await p.goto(url); await p.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 20000 });
+    await p.reload(); await ready(p); await p.touchscreen.tap(200, 100); // appli en cours d'utilisation
+    const edit = (f, a, z) => fs.writeFileSync(path.join(dir, f), fs.readFileSync(path.join(dir, f), 'utf8').replace(a, z));
+    edit('index.html', '<title>D+ Routing', '<title>Version 2'); edit('sw.js', /VERSION = '\w+'/, "VERSION = 'v2'");
+    await p.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r.update()));
+    await p.waitForSelector('#toast:not([hidden])', { timeout: 15000 }); await p.screenshot({ path: path.join(OUT, 'update-01.png') });
+    ok(await p.title() === 'D+ Routing', 'la version ouverte ne change pas sans accord');
+    await p.tap('#toast button'); await p.waitForFunction(() => document.title === 'Version 2', null, { timeout: 10000 });
+    ok(true, `mise à jour appliquée ; caches : ${await p.evaluate(() => caches.keys().then((k) => k.join(', ')))}`);
+    srv.close(); fs.rmSync(dir, { recursive: true });
+  },
+  /** Installation, ouverture et génération hors connexion, mise à jour. */
+  async pwa(b) {
+    const { ctx, p, shot } = await open(b, phone, { sw: true, start: { lat: 48.88487, lng: 2.31655, label: '19 Rue Dulong, Paris' } });
+    await p.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 20000 });
+    await p.reload(); await ready(p);
+    await generate(p); // remplit les caches
+    await ctx.setOffline(true); await p.waitForTimeout(300);
+    await p.reload(); await ready(p); await shot('01-hors-connexion');
+    ok(true, 'ouverture hors connexion');
+    const r = await generate(p); await shot('02-resultat-hors-connexion'); ok(r.up > 100, `parcours hors connexion : ${r.km} km, +${r.up} m`);
+    const m = await p.evaluate(async () => (await fetch(document.querySelector('link[rel=manifest]').href)).json());
+    ok(m.display === 'standalone' && m.icons.length >= 3, 'manifeste');
+  },
+};
+
+(async () => {
+  const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'], proxy: process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: '127.0.0.1,localhost' } : undefined });
+  try { await scenarios[name](b); } catch (e) { ok(false, e.message.split('\n').slice(0, 3).join(' ')); }
+  await b.close();
+  process.exit(bad ? 1 : 0);
+})();

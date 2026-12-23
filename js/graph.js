@@ -174,6 +174,7 @@ export function buildGraph(elements, elevAt, center) {
   }
   const N = nLat.length;
   const proj = makeProjection(center[0], center[1]);
+  spatialOrder(index, nLat, nLon);
   const lat = Float64Array.from(nLat), lon = Float64Array.from(nLon);
   const x = new Float32Array(N), y = new Float32Array(N), elev = new Float32Array(N);
   for (let i = 0; i < N; i++) {
@@ -264,6 +265,31 @@ export function buildGraph(elements, elevAt, center) {
   g.grid = buildGrid(g, 250);
   labelComponents(g);
   return g;
+}
+
+/**
+ * Renumérote les nœuds selon une courbe de Morton (Z) : des nœuds voisins sur la carte le sont
+ * aussi en mémoire, ce qui accélère nettement les recherches de chemin (cache du processeur).
+ */
+function spatialOrder(index, nLat, nLon) {
+  const N = nLat.length;
+  let s = Infinity, n = -Infinity, w = Infinity, e = -Infinity;
+  for (let i = 0; i < N; i++) {
+    if (nLat[i] < s) s = nLat[i]; if (nLat[i] > n) n = nLat[i];
+    if (nLon[i] < w) w = nLon[i]; if (nLon[i] > e) e = nLon[i];
+  }
+  const spread = (v) => { // intercale des zéros entre les 15 bits de v
+    v = (v | (v << 8)) & 0x00FF00FF; v = (v | (v << 4)) & 0x0F0F0F0F;
+    v = (v | (v << 2)) & 0x33333333; return (v | (v << 1)) & 0x55555555;
+  };
+  const kx = 32767 / Math.max(e - w, 1e-9), ky = 32767 / Math.max(n - s, 1e-9);
+  // Clé de Morton (30 bits) et indice réunis dans un double : tri natif, sans comparateur.
+  const keys = new Float64Array(N);
+  for (let i = 0; i < N; i++) keys[i] = (spread((nLon[i] - w) * kx | 0) + spread((nLat[i] - s) * ky | 0) * 2) * 2097152 + i;
+  keys.sort();
+  const rank = new Int32Array(N), la = nLat.slice(), lo = nLon.slice();
+  for (let r = 0; r < N; r++) { const i = keys[r] % 2097152; rank[i] = r; nLat[r] = la[i]; nLon[r] = lo[i]; }
+  for (const [id, i] of index) index.set(id, rank[i]);
 }
 
 /** Composantes connexes : évite d'accrocher le départ à un îlot isolé. */
