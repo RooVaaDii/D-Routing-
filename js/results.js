@@ -58,7 +58,7 @@ export function show(i) {
   $('rGoal').hidden = !off;
   if (off) {
     $('rGoal').textContent = r.up > goal.hi ? `Un peu plus que les +${fmtInt(goal.up)} m visés : pas de parcours plus juste ici.`
-      : context.strict ? `Sans repasser au même endroit, +${fmtInt(r.up)} m est le mieux trouvé ici. Pour viser +${fmtInt(goal.up)} m, désactive « Ne pas refaire les mêmes mètres » ou choisis « Répétitions de côte ».`
+      : context.strict ? `Sans repasser au même endroit, +${fmtInt(r.up)} m est le mieux trouvé ici. Pour viser +${fmtInt(goal.up)} m, désactive « Ne pas repasser au même endroit » ou choisis « Répétitions de côte ».`
       : `+${fmtInt(goal.up)} m, c’est trop pour ce coin : +${fmtInt(r.up)} m est le mieux trouvé. Essaie un départ plus vallonné ou une marge plus large.`;
   }
   if (context.shared) { $('rGoal').hidden = false; $('rGoal').textContent = 'Ce parcours t’a été partagé. Touche « Modifier » pour en chercher un autre depuis le même départ.'; }

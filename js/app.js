@@ -360,7 +360,7 @@ async function generate() {
     const opening = wait(intro).then(open);
     const res = await solveRoutes({
       startLatLon: at, mode: s.mode, dmin: s.dmin * 1000, dmax: s.dmax * 1000, reps: s.mode === 'repeat' ? s.reps : 0,
-      surface: s.surface, avoidStairs: s.stairs, avoidReuse: s.reuse, avoidSameStreet: s.street, hillCap: s.cap, maxClimbs: s.maxClimbs,
+      surface: s.surface, avoidStairs: s.stairs, avoidReuse: s.reuse, avoidSameStreet: s.reuse, hillCap: s.cap, maxClimbs: s.maxClimbs,
       ...(s.up ? { upTarget: s.up, upTol: s.tol } : {}), ...(end ? { endLatLon: [end.lat, end.lng] } : {}), ...(hill ? { hill: hill.nodes } : {}), budgetMs: BUDGET, seed: (Math.random() * 2 ** 31) | 0,
     }, (p) => { if (opened || p.phase !== 'search') onSearch(p); else late.push(p); if (late.length > 6) late.shift(); });
     await opening;

@@ -19,7 +19,7 @@ export function settings() {
     up: up ? u : 0, tol, mode, reps, dist: d,
     dmin: up ? 1 : d * (1 - tol), dmax: up ? upMax : d * (1 + tol),
     surface: val('surface'), cap: +val('cap'), maxClimbs: +val('maxc'),
-    stairs: $('stairs').checked, reuse: $('optReuse').checked, street: $('optStreet').checked,
+    stairs: $('stairs').checked, reuse: $('optReuse').checked,
     // Rayon à charger : une boucle s'éloigne rarement de plus du quart de sa longueur, et
     // au-delà de 5 km le réseau d'une grande ville ne tient plus en mémoire sur un téléphone.
     radius: up ? clamp(upMax * 200, 1500, 4500) : clamp(d * (1 + tol) * 300, 1200, 5000),
@@ -30,7 +30,7 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 export function savePrefs() {
   store.set(PREFS, {
     dist: $('dist').value, up: $('up').value, goal: val('goal'), tol: val('tol'), mode: val('mode'), surface: val('surface'),
-    cap: val('cap'), maxc: val('maxc'), reps, stairs: $('stairs').checked, reuse: $('optReuse').checked, street: $('optStreet').checked,
+    cap: val('cap'), maxc: val('maxc'), reps, stairs: $('stairs').checked, reuse: $('optReuse').checked,
   });
 }
 
@@ -62,8 +62,7 @@ function render() {
   if (!rep) {
     if (s.cap !== 2) sum.push(s.cap ? `même côte ${s.cap} fois` : 'même côte sans limite');
     if (s.maxClimbs) sum.push(`${s.maxClimbs} montées`);
-    if (!s.reuse) sum.push('mêmes mètres permis');
-    if (!s.street) sum.push('même rue permise');
+    if (!s.reuse) sum.push('repassages permis');
   }
   if (s.surface !== 'mixed') sum.push(s.surface === 'road' ? 'route' : 'chemin');
   if (s.stairs) sum.push('sans escaliers');
@@ -105,7 +104,6 @@ for (const k of ['goal', 'tol', 'mode', 'surface', 'cap', 'maxc']) {
 reps = prefs.reps || 0;
 $('stairs').checked = !!prefs.stairs;
 $('optReuse').checked = prefs.reuse !== false;
-$('optStreet').checked = prefs.street !== false;
 render();
 
 $('view-setup').addEventListener('input', (e) => { if (e.target.matches('input[type=range]')) render(); });
