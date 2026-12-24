@@ -1,6 +1,7 @@
 // Vue « résultat » : variantes, chiffres, profil, export, et mémoire du dernier parcours.
 import { $, fmtInt, fmtKm, countUp, store } from './util.js';
 import { Profile, CLIMB } from './profile.js';
+import { mainClimbs } from './graph.js';
 import { toGpx, saveFile } from './gpx.js';
 
 const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
@@ -65,7 +66,7 @@ export function show(i) {
   const facts = [
     ['Descente', `${fmtInt(r.down)} m`], ['Altitude', `${fmtInt(r.minEle)} à ${fmtInt(r.maxEle)} m`],
     ['Par km', `+${fmtInt(r.up / (r.distance / 1000))} m`],
-    r.kind === 'repeat' ? ['Répétitions', r.climb.reps] : ['Montées', r.bigClimbs],
+    r.kind === 'repeat' ? ['Répétitions', r.climb.reps] : ['Montées', mainClimbs(r.ele).length],
   ];
   $('rFacts').innerHTML = facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
   $('source').textContent = `${twice(r)}Rues OpenStreetMap${context.demSource ? `, altitudes ${context.demSource}` : ''}.`;

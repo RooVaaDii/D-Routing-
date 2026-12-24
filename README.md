@@ -14,7 +14,7 @@ En ligne : https://roovaadii.github.io/D-Routing-/
   - *Parcours varié* : une boucle qui enchaîne les vraies montées du coin.
   - *Répétitions de côte* : en « Auto », la meilleure côte du coin, montée autant de fois que la distance (ou le dénivelé visé) le demande ; avec N montées par côte, un circuit de plusieurs côtes, chacune montée N fois.
 - **Arrivée ailleurs** : finir à une gare, ou rentrer du travail ; 9 km au plus à vol d'oiseau entre les deux.
-- **Côtes du coin** : les 12 plus belles montées autour du départ, avec nom, longueur, pente et profil ; la sortie se construit autour de celle qu'on touche.
+- **Côtes du coin** : les 12 plus belles montées autour du départ, avec nom, longueur, pente et profil, chacune entière du pied au sommet (un replat ou un petit creux ne la coupe pas) ; la sortie se construit autour de celle qu'on touche.
 - **Points d'eau et toilettes** à moins de 70 m du parcours, avec le kilomètre du premier point d'eau.
 - **Partage** : un lien qui contient tout le parcours (rien n'est stocké sur un serveur), et une affiche avec tracé, profil et chiffres.
 - **Options** : remonter une même côte 1 fois / 2 / 3 / sans limite et nombre de montées au plus 2 / 3 / 5 / sans limite (parcours varié), ne pas repasser au même endroit, éviter les escaliers. Surface : mixte, route ou chemin.
@@ -52,7 +52,8 @@ Les modèles d'altitude gratuits ont du « bruit » de quelques mètres. En vill
 - **Plage respectée** : les parcours dans la marge demandée passent toujours avant les autres.
 - **Côte ×N** : score = N × gain de la côte, avec pénalités si l'accès est trop long ou la distance hors plage.
 - **Pas d'allers-retours en impasse** (parcours varié) : chaque retour sur ses pas coûte (15 points + 0,15 par mètre), y compris par une voie parallèle (trottoir et chaussée, escalier et rue), et les points de passage ne sont jamais placés au bout d'une impasse.
-- **Nombre de montées limité** (option) : au-delà des N plus grandes montées (≥ 10 m), une montée ne rapporte plus rien et coûte.
+- **Compter les montées** (`mainClimbs`) : une montée compte si elle fait au moins un dixième du relief de la sortie, et au moins 10 m. Un replat ou une petite descente au milieu d'un col ne le coupe pas en deux. Le D+, lui, garde son seuil fin de 5 m.
+- **Nombre de montées limité** (option) : au-delà des N plus grandes montées, une montée ne rapporte plus rien et coûte.
 - **Objectif dénivelé** (ajout, le mode distance est inchangé) : le score vise la valeur de D+ demandée (forte pénalité sous la marge, plus légère au-dessus), puis départage par la longueur : plus court = mieux. Les réparations de la recherche visent le D+ au lieu de la distance ; en répétitions « Auto », N est le nombre de montées juste suffisant.
 
 ## Organisation du code

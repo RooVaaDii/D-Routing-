@@ -19,7 +19,7 @@ export function renderHills(hills, onPick) {
     const li = document.createElement('li'), b = document.createElement('button'), text = document.createElement('span');
     const name = document.createElement('b'), info = document.createElement('small'), gain = document.createElement('strong');
     name.textContent = hillName(h);
-    info.textContent = `${fmtInt(h.length)} m à ${pct(h.grade)}, à ${fmtKm(h.away)} km`;
+    info.textContent = `${h.length < 2000 ? `${fmtInt(h.length)} m` : `${fmtKm(h.length)} km`} à ${pct(h.grade)}, à ${fmtKm(h.away)} km`;
     gain.textContent = `+${fmtInt(h.gain)} m`;
     text.append(name, info);
     b.type = 'button'; b.innerHTML = sketch(h, top); b.append(text, gain);

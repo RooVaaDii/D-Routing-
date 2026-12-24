@@ -1,7 +1,7 @@
 // Moteur d'optimisation : boucles à fort D+ et répétitions de côte.
 // Heuristiques rapides (quelques secondes) plutôt qu'un optimum exact.
 
-import { HW, SURF, climbProfile, climbQuality, forEachNear, nearestNode } from './graph.js';
+import { HW, SURF, climbProfile, climbQuality, forEachNear, mainClimbs, nearestNode } from './graph.js';
 import { rng } from './geo.js';
 
 // --- Préférences de surface ------------------------------------------------
@@ -358,7 +358,7 @@ export class Router {
       L, up: prof.up, quality: climbQuality(prof.climbs), excess, reused, overlap: L > 0 ? reused / L : 0,
       revisit: L > 0 ? revisit / L : 0, unpaved,
     };
-    // Nombre de montées limité : les montées (≥ 10 m, comme « Montées » affiché) au-delà des N
+    // Nombre de montées limité : les montées (mainClimbs, comme « Montées » affiché) au-delà des N
     // plus grandes ne rapportent plus rien et coûtent ; quelques grandes montées plutôt que
     // beaucoup de petites.
     if (this.noUturn) {
@@ -367,7 +367,7 @@ export class Router {
       if (this.avoidReuse) out.dup = this.repeats(n);
     }
     if (this.maxClimbs > 0) {
-      const gains = prof.climbs.filter((c) => c >= 10).sort((a, b) => b - a);
+      const gains = mainClimbs(eles).sort((a, b) => b - a);
       out.climbsOver = Math.max(0, gains.length - this.maxClimbs);
       out.extraQ = climbQuality(gains.slice(this.maxClimbs));
     }
@@ -493,14 +493,14 @@ export function materialize(g, path, startNode) {
       pushPt(g.sLat[i], g.sLon[i], g.sEle[i]);
     }
   }
-  const { up, down, climbs } = climbProfile(ele);
+  const { up, down } = climbProfile(ele);
   let min = Infinity, max = -Infinity;
   for (const x of ele) { if (x < min) min = x; if (x > max) max = x; }
   return {
     lat: Float64Array.from(lat), lon: Float64Array.from(lon),
     ele: Float32Array.from(ele), dist: Float32Array.from(dist),
     distance: d, up, down, minEle: min, maxEle: max,
-    bigClimbs: climbs.filter((c) => c >= 10).length,
+    bigClimbs: mainClimbs(ele).length,
   };
 }
 
@@ -1037,6 +1037,57 @@ function nameOf(g, path) {
 }
 
 /**
+ * Prolonge une montée jusqu'à son vrai pied et son vrai sommet. findClimbs s'arrête au premier replat ;
+ * ici un replat ou un petit creux se franchit, tant que la suite monte encore nettement.
+ */
+function extendClimb(g, router, c, edges) {
+  const { climbOk } = router, WINDOW = 800;
+  edges = edges.slice();
+  const inside = new Set([c.A]);
+  for (const [e, rev] of edges) inside.add(rev ? g.eu[e] : g.ev[e]);
+  let { A, B, len } = c;
+  const slope = Math.max(0.035, 0.3 * c.grade); // pente moyenne en dessous de laquelle la montée est finie
+  // sens = 1 : du sommet vers le haut ; -1 : du pied vers le bas
+  const grow = (sens) => {
+    const from = sens > 0 ? B : A, e0 = g.elev[from], dip = Math.max(5, 0.06 * (g.elev[B] - g.elev[A]));
+    const seen = new Map([[from, { d: 0, p: -1, u: -1 }]]), done = new Set(), heap = new Heap(256);
+    heap.push(0, from);
+    let best = -1, bestV = 3;
+    while (heap.n) {
+      const u = heap.pop();
+      if (done.has(u)) continue;
+      done.add(u);
+      const { d } = seen.get(u), v = sens * (g.elev[u] - e0) - slope * d;
+      if (v > bestV) { bestV = v; best = u; }
+      if (d > WINDOW) continue; // un sentier de montagne peut dépasser la fenêtre d'un seul tronçon
+      for (let p = g.adjStart[u]; p < g.adjStart[u + 1]; p++) {
+        const e = g.adjEdge[p], to = g.adjTo[p], nd = d + g.len[e];
+        if (!climbOk[e] || done.has(to) || inside.has(to)) continue;
+        const against = (sens > 0) === !!g.adjRev[p] ? g.up[e] : g.down[e]; // ce que le tronçon redescend, dans le sens de la montée
+        if (against > dip || sens * (g.elev[to] - e0) < -dip) continue;
+        const old = seen.get(to);
+        if (old && old.d <= nd) continue;
+        seen.set(to, { d: nd, p, u });
+        heap.push(nd, to);
+      }
+    }
+    if (best < 0) return false;
+    const add = [];
+    for (let v = best; v !== from;) {
+      const { p, u } = seen.get(v);
+      add.push([g.adjEdge[p], sens > 0 ? g.adjRev[p] : g.adjRev[p] ^ 1]);
+      len += g.len[g.adjEdge[p]]; inside.add(v); v = u;
+    }
+    if (sens > 0) { edges.push(...add.reverse()); B = best; } else { edges.unshift(...add); A = best; }
+    return true;
+  };
+  while (grow(1));
+  while (grow(-1));
+  const gain = g.elev[B] - g.elev[A];
+  return { slot: -1, A, B, len, gain, grade: gain / len, edges };
+}
+
+/**
  * Les plus belles montées autour d'un point, les plus marquées et les plus proches d'abord.
  * Chacune porte `nodes`, qui permet de la retrouver dans un autre graphe (voir climbFrom).
  */
@@ -1048,20 +1099,27 @@ export function listHills(g, { startLatLon, surface = 'mixed', avoidStairs = fal
   const tree = router.tree(s, radius * 2.5);
   const { climbs, path } = findClimbs(router, (i) => tree.len[i] <= radius * 1.6, { minGain: 15, minLen: 150, maxLen: 2200 });
   const away = (c) => Math.min(tree.len[c.A], tree.len[c.B]);
-  for (const c of climbs) c.value = (c.gain * Math.sqrt(c.grade)) / (1 + away(c) / 4000);
-  climbs.sort((a, b) => b.value - a.value);
-  // Variété : pas deux fois la même rue, et trois côtes au plus par sommet.
-  const picked = pickDistinct(climbs.slice(0, 6000), path, g.M, 60, 0.15), out = [], names = new Set();
-  for (const c of picked) {
-    const name = nameOf(g, path(c));
+  const rank = (list) => { for (const c of list) c.value = (c.gain * Math.sqrt(c.grade)) / (1 + away(c) / 4000); return list.sort((a, b) => b.value - a.value); };
+  // Les morceaux les plus marqués, prolongés en montées entières, puis classés de nouveau.
+  const whole = rank(pickDistinct(rank(climbs).slice(0, 6000), path, g.M, 80, 0.15).map((c) => extendClimb(g, router, c, path(c))));
+  // Variété : pas deux fois la même rue ni la même montée (trottoir et chaussée comptent pour une), et
+  // trois côtes au plus par sommet. Les bouts de moins de 300 m ne servent qu'à remplir une liste trop courte.
+  const out = [], names = new Set(), sets = [];
+  const lenOf = (list) => list.reduce((l, [e]) => l + g.len[e], 0);
+  for (const c of [...whole.filter((c) => c.len >= 300), ...whole.filter((c) => c.len < 300)]) {
+    if (out.length >= (c.len < 300 ? Math.min(4, count) : count)) break;
+    const name = nameOf(g, c.edges);
     if (name && names.has(name)) continue;
     if (out.filter((h) => Math.hypot(g.x[h.c.B] - g.x[c.B], g.y[h.c.B] - g.y[c.B]) < 350).length >= 3) continue;
+    if (sets.some((t) => lenOf(c.edges.filter(([e]) => t.has(e))) > 0.3 * Math.min(c.len, t.len))) continue;
+    const set = new Set();
+    for (const [e] of c.edges) { set.add(e); for (let k = g.twinStart[e]; k < g.twinStart[e + 1]; k++) set.add(g.twins[k]); }
+    set.len = c.len; sets.push(set);
     names.add(name);
     out.push({ c, name });
-    if (out.length >= count) break;
   }
   return out.map(({ c, name }) => {
-    const p = path(c), m = materialize(g, p, c.A), nodes = [g.lat[c.A], g.lon[c.A]];
+    const p = c.edges, m = materialize(g, p, c.A), nodes = [g.lat[c.A], g.lon[c.A]];
     for (const [e, rev] of p) { const v = rev ? g.eu[e] : g.ev[e]; nodes.push(g.lat[v], g.lon[v]); }
     return { name, length: c.len, gain: c.gain, grade: c.grade, away: away(c), nodes, lat: m.lat, lon: m.lon, ele: m.ele, dist: m.dist };
   });

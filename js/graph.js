@@ -119,6 +119,16 @@ export function climbProfile(eles, th = 5) {
   return { up, down, climbs, peaks };
 }
 
+/**
+ * Les montées telles qu'on les voit sur le profil (gains en m) : au moins un dixième du relief de la
+ * sortie, et jamais moins de 10 m. Un replat ou une petite descente ne coupe donc pas un col en dix.
+ */
+export function mainClimbs(eles) {
+  let min = Infinity, max = -Infinity;
+  for (const e of eles) { if (e < min) min = e; if (e > max) max = e; }
+  return climbProfile(eles, Math.max(10, (max - min) / 10)).climbs;
+}
+
 /** Valeur « sportive » des montées : < 6 m ne compte pas, ≥ 25 m compte pleinement. */
 export function climbQuality(climbs) {
   let q = 0;

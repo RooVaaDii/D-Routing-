@@ -14,6 +14,7 @@ export const PLACES = {
   montmorency: [48.9885, 2.3225], // coteau boisé, sentiers
   brest: [48.392, -4.431],       // port du Moulin Blanc : jetées, bord de mer (altitudes de -75 m signalées)
   gouesnou: [48.44144, -4.47386], // nord de Brest : peu de relief, gros objectifs (repassages signalés)
+  laruns: [42.9515, -0.4397],    // Eaux-Chaudes, vallée d'Ossau : longues montées coupées de replats (22 montées comptées pour 3)
   lyon: [45.7676, 4.8344],       // Croix-Rousse et Fourvière
 };
 
