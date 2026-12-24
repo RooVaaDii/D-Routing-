@@ -62,7 +62,8 @@ function render() {
   if (!rep) {
     if (s.cap !== 2) sum.push(s.cap ? `même côte ${s.cap} fois` : 'même côte sans limite');
     if (s.maxClimbs) sum.push(`${s.maxClimbs} montées`);
-    if (!s.reuse || !s.street) sum.push('repassages permis');
+    if (!s.reuse) sum.push('mêmes mètres permis');
+    if (!s.street) sum.push('même rue permise');
   }
   if (s.surface !== 'mixed') sum.push(s.surface === 'road' ? 'route' : 'chemin');
   if (s.stairs) sum.push('sans escaliers');
